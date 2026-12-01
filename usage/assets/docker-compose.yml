@@ -1,0 +1,18 @@
+version: '3.4'
+services:
+  material-flow-tracing:
+    build: material-flow-tracing
+    ports:
+      - 5001:5001
+  data-collection-and-observation-framework-rest:
+    build: data-collection-and-observation-framework-rest
+    ports:
+      - 5002:5001
+  data-collection-and-observation-framework-mqtt:
+    build: data-collection-and-observation-framework-mqtt
+    ports:
+      - 1883:1883
+  digital-tagging:
+    build: digital-tagging
+    ports:
+      - 5003:5001

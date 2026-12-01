@@ -1,0 +1,36 @@
+info:
+  name: Invoke Create Batch
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: "{{DT_REPOSITORY}}/submodels/aHR0cHM6Ly9iaTBzcGFjZS5jb20vYWFzL3N1Ym1vZGVscy9wcm9jZXNzLzA4N2U0ZGQ4LTkzNGYtNDRjZi1iMWE0LWE3ZTFiN2I2MTliMg/submodel-elements/CreateBatch/invoke/$value"
+  body:
+    type: json
+    data: |-
+      {
+        "inputArguments": {
+          "BatchID": "123",
+          "Start": "2026-04-24T16:30:00",
+          "End": "2026-04-24T17:00:00Z",
+          "OutputAmount": "5",
+          "OutputUnit": "m2"
+        }
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const data = res.body;
+        const batchEndpoint = data.outputArguments.BatchEndpoint;
+        bru.setVar("batchEndpoint", batchEndpoint);
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

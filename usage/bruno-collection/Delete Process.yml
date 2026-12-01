@@ -1,0 +1,16 @@
+info:
+  name: Delete Process
+  type: http
+  seq: 7
+
+http:
+  method: DELETE
+  url: "{{DT_REPOSITORY}}/submodels/aHR0cHM6Ly9iaTBzcGFjZS5jb20vYWFzL3N1Ym1vZGVscy9wcm9jZXNzLzA4N2U0ZGQ4LTkzNGYtNDRjZi1iMWE0LWE3ZTFiN2I2MTliMg"
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

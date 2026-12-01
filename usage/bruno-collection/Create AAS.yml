@@ -1,0 +1,39 @@
+info:
+  name: Create AAS
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{DT_REPOSITORY}}/shells"
+  body:
+    type: json
+    data: |-
+      {
+          "idShort": "FilmProcess",
+          "id": "https://bi0space.com/aas/shells/process/c5011d73-af00-401f-b36d-c4b3e2c8a1d3",
+          "assetInformation": {
+              "assetKind": "Instance",
+              "assetType": ""
+          },
+          "submodels": [
+              {
+                  "type": "ModelReference",
+                  "keys": [
+                      {
+                          "type": "Submodel",
+                          "value": "https://bi0space.com/aas/submodels/process/087e4dd8-934f-44cf-b1a4-a7e1b7b619b2"
+                      }
+                  ]
+              }
+          ],
+          "modelType": "AssetAdministrationShell"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

@@ -1,0 +1,19 @@
+info:
+  name: Get Tag for Batch (File)
+  type: http
+  seq: 6
+
+http:
+  method: GET
+  url: "{{batchEndpoint}}/submodel-elements/Tag/attachment"
+  body:
+    type: json
+    data: ""
+  auth: inherit
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
