@@ -37,7 +37,7 @@ import de.fraunhofer.iosb.ilt.faaast.service.util.EnvironmentHelper;
 import de.fraunhofer.iosb.ilt.faaast.service.util.ReferenceBuilder;
 import de.fraunhofer.iosb.ilt.faaast.service.util.ReferenceHelper;
 import de.fraunhofer.iosb.ilt.faaast.service.util.StringHelper;
-import eu.bi0space.dpp.creator.BachtSubmodelTemplateProcessor;
+import eu.bi0space.dpp.creator.BatchSubmodelTemplateProcessor;
 import eu.bi0space.template.processing.config.DCOFConfig;
 import eu.bi0space.template.processing.config.DigitalTaggingConfig;
 import eu.bi0space.template.processing.config.MFTConfig;
@@ -69,7 +69,6 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
-import javax.annotation.Nullable;
 import org.eclipse.digitaltwin.aas4j.v3.model.AssetAdministrationShell;
 import org.eclipse.digitaltwin.aas4j.v3.model.DataTypeDefXsd;
 import org.eclipse.digitaltwin.aas4j.v3.model.KeyTypes;
@@ -949,26 +948,26 @@ public class ProcessSubmodelTemplateProcessorTest {
         }
 
         public static TestUnit property(String expression, Function<Submodel, Object> expectedResultAccessor, String targetField, Function<Referable, Object> targetAccessor,
-                @Nullable String idShort) {
+                String idShort) {
             return new TestUnit(ExpressionHelper.expression(idShort, targetField, expression), expression, expectedResultAccessor, targetField, targetAccessor, idShort);
         }
 
     }
 
     /**
-     * Wires a {@link BachtSubmodelTemplateProcessor} against a FA³ST {@link ServiceContext} and records everything the
+     * Wires a {@link BatchSubmodelTemplateProcessor} against a FA³ST {@link ServiceContext} and records everything the
      * processor persists.
      */
     private static final class ProcessingEnvironment {
 
-        private final BachtSubmodelTemplateProcessor processor;
+        private final BatchSubmodelTemplateProcessor processor;
         private final ServiceContext serviceContext;
         private final Submodel processSubmodel;
         private final CollectingPersistenceListener persistence;
         private boolean connectionsStarted;
 
         private ProcessingEnvironment(
-                BachtSubmodelTemplateProcessor processor,
+                BatchSubmodelTemplateProcessor processor,
                 ServiceContext serviceContext,
                 Submodel processSubmodel,
                 CollectingPersistenceListener persistence) {
@@ -985,7 +984,7 @@ public class ProcessSubmodelTemplateProcessorTest {
             CollectingPersistenceListener persistence = new CollectingPersistenceListener(processSubmodel, BatchDT.holderFor(processSubmodel));
             ServiceContext serviceContext = ServiceContextFixture.get(persistence);
 
-            BachtSubmodelTemplateProcessor processor = new BachtSubmodelTemplateProcessor();
+            BatchSubmodelTemplateProcessor processor = new BatchSubmodelTemplateProcessor();
             processor.init(CoreConfig.DEFAULT, config, serviceContext);
 
             return new ProcessingEnvironment(processor, serviceContext, processSubmodel, persistence);

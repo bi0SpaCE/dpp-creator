@@ -50,9 +50,9 @@ import org.slf4j.LoggerFactory;
 /**
  * Implementation of {@link de.fraunhofer.iosb.ilt.faaast.service.filestorage.FileStorage} for file system storage.
  */
-public class BachtSubmodelTemplateProcessor extends AbstractTemplatingSubmodelTemplateProcessor<TemplateProcessingConfig> {
+public class BatchSubmodelTemplateProcessor extends AbstractTemplatingSubmodelTemplateProcessor<TemplateProcessingConfig> {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger(BachtSubmodelTemplateProcessor.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(BatchSubmodelTemplateProcessor.class);
 
     @Override
     public boolean accept(Submodel submodel) {
