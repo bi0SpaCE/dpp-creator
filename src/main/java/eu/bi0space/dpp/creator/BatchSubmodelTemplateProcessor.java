@@ -25,9 +25,9 @@ import de.fraunhofer.iosb.ilt.faaast.service.model.serialization.DataFormat;
 import de.fraunhofer.iosb.ilt.faaast.service.util.EnvironmentHelper;
 import de.fraunhofer.iosb.ilt.faaast.service.util.ReferenceBuilder;
 import de.fraunhofer.iosb.ilt.faaast.service.util.ReferenceHelper;
+import eu.bi0space.dpp.creator.config.BatchTemplateProcessingConfig;
 import eu.bi0space.template.processing.AbstractTemplatingSubmodelTemplateProcessor;
 import eu.bi0space.template.processing.Constants;
-import eu.bi0space.template.processing.config.TemplateProcessingConfig;
 import eu.bi0space.template.processing.exception.TemplateException;
 import eu.bi0space.template.processing.model.LambdaConnectionOperationInfo;
 import eu.bi0space.template.processing.model.OperationInfo;
@@ -50,7 +50,7 @@ import org.slf4j.LoggerFactory;
 /**
  * Implementation of {@link de.fraunhofer.iosb.ilt.faaast.service.filestorage.FileStorage} for file system storage.
  */
-public class BatchSubmodelTemplateProcessor extends AbstractTemplatingSubmodelTemplateProcessor<TemplateProcessingConfig> {
+public class BatchSubmodelTemplateProcessor extends AbstractTemplatingSubmodelTemplateProcessor<BatchTemplateProcessingConfig> {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(BatchSubmodelTemplateProcessor.class);
 

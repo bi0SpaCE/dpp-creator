@@ -38,11 +38,11 @@ import de.fraunhofer.iosb.ilt.faaast.service.util.ReferenceBuilder;
 import de.fraunhofer.iosb.ilt.faaast.service.util.ReferenceHelper;
 import de.fraunhofer.iosb.ilt.faaast.service.util.StringHelper;
 import eu.bi0space.dpp.creator.BatchSubmodelTemplateProcessor;
+import eu.bi0space.dpp.creator.config.BatchTemplateProcessingConfig;
 import eu.bi0space.template.processing.config.DCOFConfig;
 import eu.bi0space.template.processing.config.DigitalTaggingConfig;
 import eu.bi0space.template.processing.config.MFTConfig;
 import eu.bi0space.template.processing.config.SCESConfig;
-import eu.bi0space.template.processing.config.TemplateProcessingConfig;
 import eu.bi0space.template.processing.exception.MissingUserInputException;
 import eu.bi0space.template.processing.exception.TemplateException;
 import eu.bi0space.template.processing.fixture.aas.AasFixture;
@@ -87,9 +87,17 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 
-public class ProcessSubmodelTemplateProcessorTest {
+/**
+ * Batch SMT Processor:
+ * - Correctly retrieves data from process
+ * - Correctly retrieves data from batch
+ * - Correctly calls and retrieves data from process services
+ * - Correctly stores DPP using given template (needs to have 1 AAS and N submodels)
+ * - Correctly stores DPP at DPP repository (how to define DPP repository?) (use FA³ST Client to retrieve)
+ */
+public class BatchSubmodelTemplateProcessorTest {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger(ProcessSubmodelTemplateProcessorTest.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(BatchSubmodelTemplateProcessorTest.class);
 
     private static final String SENSOR_ID = UUID.randomUUID().toString();
     private static final double SENSOR_MEASUREMENT = 42.0;
@@ -638,7 +646,7 @@ public class ProcessSubmodelTemplateProcessorTest {
                         ExpressionHelper.serviceCall(Constants.SERVICE_SENSOR_ID_SHORT, Map.of("id", SENSOR_ID)),
                         Double.toString(SENSOR_MEASUREMENT),
                         Constants.THIS,
-                        ProcessSubmodelTemplateProcessorTest::lastTimeSeriesValue,
+                        BatchSubmodelTemplateProcessorTest::lastTimeSeriesValue,
                         TIME_SERIES_ID_SHORT),
                 TestUnit.property(String.format("MAX(%s)", ExpressionHelper.serviceCall(Constants.SERVICE_SENSOR_ID_SHORT, Map.of("id", SENSOR_ID))), "42.0", "value",
                         x -> ((Property) x).getValue()),
@@ -694,13 +702,13 @@ public class ProcessSubmodelTemplateProcessorTest {
     }
 
 
-    private static TemplateProcessingConfig processorConfig(URI dcofEndpoint) {
+    private static BatchTemplateProcessingConfig processorConfig(URI dcofEndpoint) {
         return processorConfig(dcofEndpoint, null);
     }
 
 
-    private static TemplateProcessingConfig processorConfig(URI dcofEndpoint, String preferredLanguage) {
-        return TemplateProcessingConfig.builder()
+    private static BatchTemplateProcessingConfig processorConfig(URI dcofEndpoint, String preferredLanguage) {
+        return BatchTemplateProcessingConfig.builder()
                 .dataCollectionConfig(DCOFConfig.builder()
                         .restEndpoint(dcofEndpoint.toString())
                         .mqttEndpoint(DCOF_MQTT_ENDPOINT)
@@ -978,7 +986,7 @@ public class ProcessSubmodelTemplateProcessorTest {
         }
 
 
-        static ProcessingEnvironment start(byte[] batchTemplate, TemplateProcessingConfig config)
+        static ProcessingEnvironment start(byte[] batchTemplate, BatchTemplateProcessingConfig config)
                 throws ConfigurationException, EndpointException {
             Submodel processSubmodel = ProcessDT.processDT(batchTemplate, new byte[0]);
             CollectingPersistenceListener persistence = new CollectingPersistenceListener(processSubmodel, BatchDT.holderFor(processSubmodel));
