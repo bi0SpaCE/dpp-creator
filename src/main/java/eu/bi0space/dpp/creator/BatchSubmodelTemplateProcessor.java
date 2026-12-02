@@ -15,15 +15,23 @@
 package eu.bi0space.dpp.creator;
 
 import com.google.common.net.MediaType;
+import de.fraunhofer.iosb.ilt.faaast.client.exception.ConnectivityException;
+import de.fraunhofer.iosb.ilt.faaast.client.exception.StatusCodeException;
+import de.fraunhofer.iosb.ilt.faaast.client.interfaces.AASRepositoryInterface;
+import de.fraunhofer.iosb.ilt.faaast.client.interfaces.ConceptDescriptionRepositoryInterface;
+import de.fraunhofer.iosb.ilt.faaast.client.interfaces.SubmodelRepositoryInterface;
 import de.fraunhofer.iosb.ilt.faaast.service.dataformat.DeserializationException;
 import de.fraunhofer.iosb.ilt.faaast.service.dataformat.EnvironmentSerializationManager;
+import de.fraunhofer.iosb.ilt.faaast.service.endpoint.http.HttpEndpoint;
 import de.fraunhofer.iosb.ilt.faaast.service.model.IdShortPath;
+import de.fraunhofer.iosb.ilt.faaast.service.model.Interface;
 import de.fraunhofer.iosb.ilt.faaast.service.model.SemanticIdPath;
 import de.fraunhofer.iosb.ilt.faaast.service.model.api.modifier.QueryModifier;
 import de.fraunhofer.iosb.ilt.faaast.service.model.exception.AmbiguousElementException;
 import de.fraunhofer.iosb.ilt.faaast.service.model.exception.PersistenceException;
 import de.fraunhofer.iosb.ilt.faaast.service.model.exception.ResourceNotFoundException;
 import de.fraunhofer.iosb.ilt.faaast.service.model.serialization.DataFormat;
+import de.fraunhofer.iosb.ilt.faaast.service.util.EncodingHelper;
 import de.fraunhofer.iosb.ilt.faaast.service.util.ReferenceBuilder;
 import de.fraunhofer.iosb.ilt.faaast.service.util.ReferenceHelper;
 import eu.bi0space.dpp.creator.config.BatchTemplateProcessingConfig;
@@ -34,6 +42,8 @@ import eu.bi0space.template.processing.exception.TemplateException;
 import eu.bi0space.template.processing.model.LambdaConnectionOperationInfo;
 import eu.bi0space.template.processing.model.OperationInfo;
 import java.io.ByteArrayInputStream;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -50,6 +60,7 @@ import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElementList;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultOperationVariable;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultProperty;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSubmodelElementCollection;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSubmodelElementList;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -61,6 +72,7 @@ import org.slf4j.LoggerFactory;
 public class BatchSubmodelTemplateProcessor extends AbstractTemplatingSubmodelTemplateProcessor<BatchTemplateProcessingConfig> {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(BatchSubmodelTemplateProcessor.class);
+    private static final String REGEX_AAS_ENDPOINT = String.format("^%s-[0-9]+\\.[0-9]+$", Interface.AAS.getName());
 
     @Override
     public boolean accept(Submodel submodel) {
@@ -187,12 +199,8 @@ public class BatchSubmodelTemplateProcessor extends AbstractTemplatingSubmodelTe
             throw new IllegalArgumentException("missing input arguments (expected: 3, found: 0)");
         }
         Submodel process = getProcess(batch);
-        //TODO: need to get batchID instead of batchNo
-        getMandatoryProperty(Constants.BATCH_BATCH_NO_ID_SHORT, DataTypeDefXsd.STRING, batch.getSubmodelElements());
         Instant start = parseDateTime(getMandatoryProperty(Constants.BATCH_START_ID_SHORT, DataTypeDefXsd.DATE_TIME, batch.getSubmodelElements()).getValue());
         Instant end = parseDateTime(getMandatoryProperty(Constants.BATCH_END_ID_SHORT, DataTypeDefXsd.DATE_TIME, batch.getSubmodelElements()).getValue());
-        double outputAmount = Double.parseDouble(getMandatoryProperty(Constants.BATCH_OUTPUT_AMOUNT_ID_SHORT, DataTypeDefXsd.DOUBLE, batch.getSubmodelElements()).getValue());
-        String outputUnit = getMandatoryProperty(Constants.BATCH_OUTPUT_UNIT_ID_SHORT, DataTypeDefXsd.STRING, batch.getSubmodelElements()).getValue();
         Map<Reference, String> userProvidedPropertyValues = userProvidedPropertiesFromAas(
                 getMandatoryElement(Constants.CREATE_ARGUMENT_USER_PROVIDED_PROPERTIES_ID_SHORT, input, DefaultSubmodelElementList.class));
         SubmodelElementList parameterUserProvidedProperty = getMandatoryElement(Constants.CREATE_ARGUMENT_USER_PROVIDED_PROPERTIES_ID_SHORT, inoutput, SubmodelElementList.class);
@@ -206,15 +214,11 @@ public class BatchSubmodelTemplateProcessor extends AbstractTemplatingSubmodelTe
                     .read(new ByteArrayInputStream(blobTemplate.getValue()))
                     .getEnvironment();
             validateDPPTemplate(template);
-
             instantiateTemplate(process, batch, template, start, end, userProvidedPropertyValues);
-            // TODO save into DPP repository
-            save(template, serviceContext);
-            String aasEndpoint = "";
-            String dppEndpoint = "";
-            // TODO set result AAS and DPP link after finish
-            //            EnvironmentHelper.resolve(ReferenceBuilder.forSubmodel(batch.getId(), Constants.BATCH_BATCH_DPP_ID_SHORT), batch, Property.class)
-            //                    .setValue(...);
+            saveToDppRegistry(template);
+            AssetAdministrationShell aas = template.getAssetAdministrationShells().getFirst();
+            String aasEndpoint = getAasEndpoint(aas.getId());
+            String dppEndpoint = getDppEndpoint(aasEndpoint);
             return new OperationVariable[] {
                     new DefaultOperationVariable.Builder()
                             .value(new DefaultProperty.Builder()
@@ -235,14 +239,143 @@ public class BatchSubmodelTemplateProcessor extends AbstractTemplatingSubmodelTe
             throw e;
         }
         catch (DeserializationException | AmbiguousElementException e) {
-            // TODO hadle properly
-            throw new TemplateException("...", e);
+            throw new TemplateException("template instation failed", e);
         }
     }
 
 
     private OperationVariable[] createProductDPPsOperation(Submodel batch, OperationVariable[] input, OperationVariable[] inoutput) {
-        throw new UnsupportedOperationException("not implemented yet");
+        if (Objects.isNull(input) || input.length == 0) {
+            throw new IllegalArgumentException("missing input arguments (expected: 3, found: 0)");
+        }
+        Submodel process = getProcess(batch);
+        Instant start = parseDateTime(getMandatoryProperty(Constants.BATCH_START_ID_SHORT, DataTypeDefXsd.DATE_TIME, batch.getSubmodelElements()).getValue());
+        Instant end = parseDateTime(getMandatoryProperty(Constants.BATCH_END_ID_SHORT, DataTypeDefXsd.DATE_TIME, batch.getSubmodelElements()).getValue());
+        double outputAmount = Double.parseDouble(getMandatoryProperty(Constants.BATCH_OUTPUT_AMOUNT_ID_SHORT, DataTypeDefXsd.DOUBLE, batch.getSubmodelElements()).getValue());
+        if (!isPositiveIntValue(outputAmount)) {
+            throw new TemplateException(String.format("outputAmount of the Batch DT must be a positive integer (actual: %d)", outputAmount));
+        }
+        int amount = (int) outputAmount;
+        Map<Reference, String> userProvidedPropertyValues = userProvidedPropertiesFromAas(
+                getMandatoryElement(Constants.CREATE_ARGUMENT_USER_PROVIDED_PROPERTIES_ID_SHORT, input, DefaultSubmodelElementList.class));
+        SubmodelElementList parameterUserProvidedProperty = getMandatoryElement(Constants.CREATE_ARGUMENT_USER_PROVIDED_PROPERTIES_ID_SHORT, inoutput, SubmodelElementList.class);
+        Environment template = null;
+        try {
+            Blob blobTemplate = SemanticIdPath.builder()
+                    .semanticId(Constants.PROCESS_BATCH_DPP_TEMPLATE_SEMANTIC_ID)
+                    .build()
+                    .resolveUnique(process, Blob.class);
+            template = EnvironmentSerializationManager
+                    .deserializerFor(DataFormat.forContentType(MediaType.parse(blobTemplate.getContentType())))
+                    .read(new ByteArrayInputStream(blobTemplate.getValue()))
+                    .getEnvironment();
+            validateDPPTemplate(template);
+        }
+        catch (DeserializationException e) {
+            throw new TemplateException("failed to load Product DPP template", e);
+        }
+        SubmodelElementList result = new DefaultSubmodelElementList.Builder()
+                .idShort(Constants.BATCH_CREATE_PRODUCT_DPPS_DPP_ENDPOINTS_ID_SHORT)
+                .build();
+        for (int i = 1; i <= amount; i++) {
+            try {
+                instantiateTemplate(process, batch, template, start, end, userProvidedPropertyValues);
+                saveToDppRegistry(template);
+                AssetAdministrationShell aas = template.getAssetAdministrationShells().getFirst();
+                String aasEndpoint = getAasEndpoint(aas.getId());
+                String dppEndpoint = getDppEndpoint(aasEndpoint);
+                result.getValue().add(new DefaultSubmodelElementCollection.Builder()
+                        .value(new DefaultProperty.Builder()
+                                .idShort(Constants.BATCH_CREATE_BATCH_DPP_AAS_ENDPOINT_ID_SHORT)
+                                .value(aasEndpoint)
+                                .build())
+                        .value(new DefaultProperty.Builder()
+                                .idShort(Constants.BATCH_CREATE_BATCH_DPP_DPP_ENDPOINT_ID_SHORT)
+                                .value(dppEndpoint)
+                                .build())
+                        .build());
+            }
+            catch (DeserializationException | AmbiguousElementException e) {
+                throw new TemplateException("template instation failed", e);
+            }
+            catch (MissingUserInputException e) {
+                parameterUserProvidedProperty.setValue(userProvidedPropertiesAsAas(e.getUserProvidedProperties()));
+                throw e;
+            }
+        }
+
+        return new OperationVariable[] {
+                new DefaultOperationVariable.Builder()
+                        .value(result)
+                        .build()
+        };
     }
 
+
+    private void saveToDppRegistry(Environment environment) {
+        final String errorMessage = "failed to save template in DPP registry";
+        try {
+            // TODO probably need to add URL suffix for each interface
+            AASRepositoryInterface aasRepository = new AASRepositoryInterface(new URI(config.getDppRepositoryUrl().url()));
+            for (var aas: environment.getAssetAdministrationShells()) {
+                try {
+                    aasRepository.post(aas);
+                }
+                catch (ConnectivityException | StatusCodeException e) {
+                    throw new TemplateException(errorMessage, e);
+                }
+            }
+            SubmodelRepositoryInterface submodelrepository = new SubmodelRepositoryInterface(new URI(config.getDppRepositoryUrl().url()));
+            for (var submodel: environment.getSubmodels()) {
+                try {
+                    submodelrepository.post(submodel);
+                }
+                catch (ConnectivityException | StatusCodeException e) {
+                    throw new TemplateException(errorMessage, e);
+                }
+            }
+            ConceptDescriptionRepositoryInterface conceptDescriptionRepository = new ConceptDescriptionRepositoryInterface(new URI(config.getDppRepositoryUrl().url()));
+            for (var conceptDescription: environment.getConceptDescriptions()) {
+                try {
+                    conceptDescriptionRepository.post(conceptDescription);
+                }
+                catch (ConnectivityException | StatusCodeException e) {
+                    throw new TemplateException(errorMessage, e);
+                }
+            }
+        }
+        catch (URISyntaxException e) {
+            throw new TemplateException(errorMessage, e);
+        }
+    }
+
+
+    private String getAasEndpoint(String aasId) {
+        return serviceContext.getEndpoints().stream()
+                .filter(HttpEndpoint.class::isInstance)
+                .map(HttpEndpoint.class::cast)
+                .findFirst()
+                .orElseThrow(() -> new RuntimeException("No HTTP endpoint found"))
+                .getAasEndpointInformation(aasId)
+                .stream()
+                .filter(x -> x.get_interface().matches(REGEX_AAS_ENDPOINT))
+                .findFirst()
+                .orElseThrow(() -> new RuntimeException(String.format("No endpoint information for interface %s found", Interface.AAS.getName())))
+                .getProtocolInformation()
+                .getHref();
+    }
+
+
+    private String getDppEndpoint(String aasId) {
+        // TODO prooobably not correct and needs fixing
+        return config.getDppRepositoryUrl().url() + "/v1/dpps/" + EncodingHelper.urlEncode(aasId);
+    }
+
+
+    private static boolean isPositiveIntValue(double d) {
+        return Double.isFinite(d)
+                && d > 0.0
+                && d == Math.rint(d)
+                && d <= Integer.MAX_VALUE;
+    }
 }

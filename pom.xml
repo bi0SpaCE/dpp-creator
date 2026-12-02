@@ -77,7 +77,6 @@
             <groupId>de.fraunhofer.iosb.ilt.faaast.client</groupId>
             <artifactId>core</artifactId>
             <version>${faaast-client.version}</version>
-            <scope>test</scope>
             <exclusions>
                 <exclusion>
                     <groupId>de.fraunhofer.iosb.ilt.faaast.service</groupId>
