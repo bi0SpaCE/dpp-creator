@@ -32,6 +32,7 @@ import de.fraunhofer.iosb.ilt.faaast.service.model.exception.PersistenceExceptio
 import de.fraunhofer.iosb.ilt.faaast.service.model.exception.ResourceNotFoundException;
 import de.fraunhofer.iosb.ilt.faaast.service.model.serialization.DataFormat;
 import de.fraunhofer.iosb.ilt.faaast.service.util.EncodingHelper;
+import de.fraunhofer.iosb.ilt.faaast.service.util.EnvironmentHelper;
 import de.fraunhofer.iosb.ilt.faaast.service.util.ReferenceBuilder;
 import de.fraunhofer.iosb.ilt.faaast.service.util.ReferenceHelper;
 import eu.bi0space.dpp.creator.config.BatchTemplateProcessingConfig;
@@ -45,6 +46,7 @@ import java.io.ByteArrayInputStream;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -56,7 +58,9 @@ import org.eclipse.digitaltwin.aas4j.v3.model.KeyTypes;
 import org.eclipse.digitaltwin.aas4j.v3.model.OperationVariable;
 import org.eclipse.digitaltwin.aas4j.v3.model.Property;
 import org.eclipse.digitaltwin.aas4j.v3.model.Reference;
+import org.eclipse.digitaltwin.aas4j.v3.model.ReferenceElement;
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
+import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElement;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElementList;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultOperationVariable;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultProperty;
@@ -219,16 +223,21 @@ public class BatchSubmodelTemplateProcessor extends AbstractTemplatingSubmodelTe
             AssetAdministrationShell aas = template.getAssetAdministrationShells().getFirst();
             String aasEndpoint = getAasEndpoint(aas.getId());
             String dppEndpoint = getDppEndpoint(aasEndpoint);
+            EnvironmentHelper.resolve(ReferenceBuilder.forSubmodel(batch.getId(), Constants.BATCH_BATCH_DPP_ID_SHORT), batch, ReferenceElement.class)
+                    .setValue(ReferenceBuilder.global(dppEndpoint));
+            serviceContext.getPersistence().save(batch);
             return new OperationVariable[] {
                     new DefaultOperationVariable.Builder()
                             .value(new DefaultProperty.Builder()
                                     .idShort(Constants.BATCH_CREATE_BATCH_DPP_AAS_ENDPOINT_ID_SHORT)
+                                    .semanticId(Constants.BATCH_CREATE_BATCH_DPP_AAS_ENDPOINT_SEMANTIC_ID)
                                     .value(aasEndpoint)
                                     .build())
                             .build(),
                     new DefaultOperationVariable.Builder()
                             .value(new DefaultProperty.Builder()
                                     .idShort(Constants.BATCH_CREATE_BATCH_DPP_DPP_ENDPOINT_ID_SHORT)
+                                    .semanticId(Constants.BATCH_CREATE_BATCH_DPP_DPP_ENDPOINT_SEMANTIC_ID)
                                     .value(dppEndpoint)
                                     .build())
                             .build()
@@ -238,7 +247,7 @@ public class BatchSubmodelTemplateProcessor extends AbstractTemplatingSubmodelTe
             parameterUserProvidedProperty.setValue(userProvidedPropertiesAsAas(e.getUserProvidedProperties()));
             throw e;
         }
-        catch (DeserializationException | AmbiguousElementException e) {
+        catch (DeserializationException | AmbiguousElementException | ResourceNotFoundException | PersistenceException e) {
             throw new TemplateException("template instation failed", e);
         }
     }
@@ -274,9 +283,7 @@ public class BatchSubmodelTemplateProcessor extends AbstractTemplatingSubmodelTe
         catch (DeserializationException e) {
             throw new TemplateException("failed to load Product DPP template", e);
         }
-        SubmodelElementList result = new DefaultSubmodelElementList.Builder()
-                .idShort(Constants.BATCH_CREATE_PRODUCT_DPPS_DPP_ENDPOINTS_ID_SHORT)
-                .build();
+        Map<String, String> newEndpoints = new HashMap<>();
         for (int i = 1; i <= amount; i++) {
             try {
                 instantiateTemplate(process, batch, template, start, end, userProvidedPropertyValues);
@@ -284,16 +291,7 @@ public class BatchSubmodelTemplateProcessor extends AbstractTemplatingSubmodelTe
                 AssetAdministrationShell aas = template.getAssetAdministrationShells().getFirst();
                 String aasEndpoint = getAasEndpoint(aas.getId());
                 String dppEndpoint = getDppEndpoint(aasEndpoint);
-                result.getValue().add(new DefaultSubmodelElementCollection.Builder()
-                        .value(new DefaultProperty.Builder()
-                                .idShort(Constants.BATCH_CREATE_BATCH_DPP_AAS_ENDPOINT_ID_SHORT)
-                                .value(aasEndpoint)
-                                .build())
-                        .value(new DefaultProperty.Builder()
-                                .idShort(Constants.BATCH_CREATE_BATCH_DPP_DPP_ENDPOINT_ID_SHORT)
-                                .value(dppEndpoint)
-                                .build())
-                        .build());
+                newEndpoints.put(aasEndpoint, dppEndpoint);
             }
             catch (DeserializationException | AmbiguousElementException e) {
                 throw new TemplateException("template instation failed", e);
@@ -303,10 +301,51 @@ public class BatchSubmodelTemplateProcessor extends AbstractTemplatingSubmodelTe
                 throw e;
             }
         }
-
+        try {
+            EnvironmentHelper.resolve(ReferenceBuilder.forSubmodel(batch.getId(), Constants.BATCH_PRODUCT_DPPS_ID_SHORT), batch, SubmodelElementList.class)
+                    .setValue(newEndpoints.entrySet().stream()
+                            .map(x -> new DefaultSubmodelElementCollection.Builder()
+                                    .semanticId(Constants.BATCH_PRODUCT_DPPS_ENDPOINT_SEMANTIC_ID)
+                                    .value(new DefaultProperty.Builder()
+                                            .idShort(Constants.BATCH_PRODUCT_DPPS_ENDPOINTS_AAS_ENDPOINT_ID_SHORT)
+                                            .semanticId(Constants.BATCH_PRODUCT_DPPS_AAS_ENDPOINT_SEMANTIC_ID)
+                                            .value(x.getKey())
+                                            .build())
+                                    .value(new DefaultProperty.Builder()
+                                            .idShort(Constants.BATCH_PRODUCT_DPPS_ENDPOINTS_DPP_ENDPOINT_ID_SHORT)
+                                            .semanticId(Constants.BATCH_PRODUCT_DPPS_DPP_ENDPOINT_SEMANTIC_ID)
+                                            .value(x.getValue())
+                                            .build())
+                                    .build())
+                            .map(SubmodelElement.class::cast)
+                            .toList());
+            serviceContext.getPersistence().save(batch);
+        }
+        catch (ResourceNotFoundException | PersistenceException e) {
+            throw new TemplateException("template instation failed", e);
+        }
         return new OperationVariable[] {
                 new DefaultOperationVariable.Builder()
-                        .value(result)
+                        .value(new DefaultSubmodelElementList.Builder()
+                                .semanticId(Constants.BATCH_CREATE_PRODUCT_DPPS_ENDPOINTS_SEMANTIC_ID)
+                                .idShort(Constants.BATCH_PRODUCT_DPPS_ENDPOINTS_ID_SHORT)
+                                .value(newEndpoints.entrySet().stream()
+                                        .map(x -> new DefaultSubmodelElementCollection.Builder()
+                                                .semanticId(Constants.BATCH_CREATE_PRODUCT_DPPS_ENDPOINTS_ENDPOINT_SEMANTIC_ID)
+                                                .value(new DefaultProperty.Builder()
+                                                        .idShort(Constants.BATCH_CREATE_PRODUCT_DPPS_ENDPOINTS_AAS_ENDPOINT_ID_SHORT)
+                                                        .semanticId(Constants.BATCH_CREATE_PRODUCT_DPPS_ENDPOINTS_AAS_ENDPOINT_SEMANTIC_ID)
+                                                        .value(x.getKey())
+                                                        .build())
+                                                .value(new DefaultProperty.Builder()
+                                                        .idShort(Constants.BATCH_CREATE_PRODUCT_DPPS_ENDPOINTS_DPP_ENDPOINT_ID_SHORT)
+                                                        .semanticId(Constants.BATCH_CREATE_PRODUCT_DPPS_ENDPOINTS_DPP_ENDPOINT_SEMANTIC_ID)
+                                                        .value(x.getValue())
+                                                        .build())
+                                                .build())
+                                        .map(SubmodelElement.class::cast)
+                                        .toList())
+                                .build())
                         .build()
         };
     }
