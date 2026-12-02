@@ -34,7 +34,7 @@ public class ProcessDT extends AasFixture {
                 .semanticId(Constants.SMT_PROCESS_SEMANTIC_ID)
                 .description(englishLangString("My test process DT"))
                 .submodelElements(template(Constants.PROCESS_BATCH_DT_TEMPLATE_SEMANTIC_ID, batchTemplate))
-                .submodelElements(template(Constants.PROCESS_DPP_TEMPLATE_SEMANTIC_ID, dppTemplate))
+                .submodelElements(template(Constants.PROCESS_BATCH_DPP_TEMPLATE_SEMANTIC_ID, dppTemplate))
                 .submodelElements(services(Constants.PROCESS_CREATE_BATCH_DT_ID_SHORT, Constants.SERVICE_SCES_ID_SHORT))
                 .build();
     }

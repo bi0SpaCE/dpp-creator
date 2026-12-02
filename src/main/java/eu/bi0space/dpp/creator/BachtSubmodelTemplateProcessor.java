@@ -19,30 +19,38 @@ import de.fraunhofer.iosb.ilt.faaast.service.dataformat.DeserializationException
 import de.fraunhofer.iosb.ilt.faaast.service.dataformat.EnvironmentSerializationManager;
 import de.fraunhofer.iosb.ilt.faaast.service.model.IdShortPath;
 import de.fraunhofer.iosb.ilt.faaast.service.model.SemanticIdPath;
+import de.fraunhofer.iosb.ilt.faaast.service.model.api.modifier.QueryModifier;
 import de.fraunhofer.iosb.ilt.faaast.service.model.exception.AmbiguousElementException;
+import de.fraunhofer.iosb.ilt.faaast.service.model.exception.PersistenceException;
 import de.fraunhofer.iosb.ilt.faaast.service.model.exception.ResourceNotFoundException;
 import de.fraunhofer.iosb.ilt.faaast.service.model.serialization.DataFormat;
-import de.fraunhofer.iosb.ilt.faaast.service.util.EnvironmentHelper;
 import de.fraunhofer.iosb.ilt.faaast.service.util.ReferenceBuilder;
 import de.fraunhofer.iosb.ilt.faaast.service.util.ReferenceHelper;
 import eu.bi0space.template.processing.AbstractTemplatingSubmodelTemplateProcessor;
 import eu.bi0space.template.processing.Constants;
 import eu.bi0space.template.processing.config.TemplateProcessingConfig;
+import eu.bi0space.template.processing.exception.MissingUserInputException;
 import eu.bi0space.template.processing.exception.TemplateException;
 import eu.bi0space.template.processing.model.LambdaConnectionOperationInfo;
 import eu.bi0space.template.processing.model.OperationInfo;
 import java.io.ByteArrayInputStream;
 import java.time.Instant;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import org.eclipse.digitaltwin.aas4j.v3.model.AssetAdministrationShell;
 import org.eclipse.digitaltwin.aas4j.v3.model.Blob;
+import org.eclipse.digitaltwin.aas4j.v3.model.DataTypeDefXsd;
 import org.eclipse.digitaltwin.aas4j.v3.model.Environment;
+import org.eclipse.digitaltwin.aas4j.v3.model.KeyTypes;
 import org.eclipse.digitaltwin.aas4j.v3.model.OperationVariable;
 import org.eclipse.digitaltwin.aas4j.v3.model.Property;
 import org.eclipse.digitaltwin.aas4j.v3.model.Reference;
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
+import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElementList;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultOperationVariable;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultProperty;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSubmodelElementList;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -104,103 +112,137 @@ public class BachtSubmodelTemplateProcessor extends AbstractTemplatingSubmodelTe
     }
 
 
+    private Submodel getProcess(Submodel batch) {
+        try {
+            AssetAdministrationShell aas = super.findParent(batch.getId());
+            for (Reference reference: aas.getSubmodels()) {
+                Submodel submodel = serviceContext.getPersistence().getSubmodel(ReferenceHelper.findFirstKeyType(reference, KeyTypes.SUBMODEL), QueryModifier.MINIMAL);
+                if (ReferenceHelper.equals(Constants.PROCESS_BATCH_DT_TEMPLATE_SEMANTIC_ID, submodel.getSemanticId())) {
+                    return submodel;
+                }
+            }
+            throw new TemplateException("Failed to find Process DT for Batch DT");
+        }
+        catch (PersistenceException | ResourceNotFoundException e) {
+            throw new TemplateException("Failed to find Process DT for Batch DT", e);
+        }
+    }
+
+
+    private void validateDPPTemplate(Environment environment) {
+        // must have exactly 1 AAS, 1 AAS metadata submodel, n submodels, submodels from metadata present
+        if (Objects.isNull(environment) || Objects.isNull(environment.getAssetAdministrationShells()) || environment.getAssetAdministrationShells().size() != 1) {
+            throw new TemplateException("DPP template must contain exactly 1 AAS");
+        }
+        if (Objects.isNull(environment.getSubmodels()) || environment.getSubmodels().isEmpty()) {
+            throw new TemplateException("DPP template must contain exactly one submodel of type DPP Metadata (found: 0)");
+        }
+        List<Submodel> dppMetadataSubmodels = environment.getSubmodels().stream()
+                .filter(x -> ReferenceHelper.equals(Constants.DPP_METADATA_V1_SEMANTIC_ID, x.getSemanticId())
+                        || ReferenceHelper.equals(Constants.DPP_METADATA_V2_SEMANTIC_ID, x.getSemanticId()))
+                .toList();
+        if (dppMetadataSubmodels.size() != 1) {
+            throw new TemplateException(String.format("DPP template must contain exactly one submodel of type DPP Metadata (found: %d)", dppMetadataSubmodels.size()));
+        }
+        Submodel dppMetadata = dppMetadataSubmodels.getFirst();
+        // TODO could check granularity to be Item or Batch - requires more input to this method
+        SubmodelElementList contentSpecificationId = null;
+        try {
+            contentSpecificationId = SemanticIdPath.builder()
+                    .semanticId(Constants.DPP_METADATA_CONTENT_SPECIFICATION_ID_SEMANTIC_ID)
+                    .build()
+                    .resolveUnique(dppMetadata, SubmodelElementList.class);
+        }
+        catch (IllegalArgumentException e) {
+            throw new TemplateException(String.format("DPP template must contain property one submodel of type DPP Metadata (found: %d)", dppMetadataSubmodels.size()));
+        }
+        if (Objects.isNull(contentSpecificationId)) {
+            throw new TemplateException(
+                    String.format("DPP template must contain property %s of type SubmodelELementList", Constants.DPP_METADATA_CONTENT_SPECIFICATION_ID_ID_SHORT));
+        }
+        List<String> contentSpecificationIds = contentSpecificationId.getValue().stream()
+                .filter(Objects::nonNull)
+                .filter(Property.class::isInstance)
+                .map(Property.class::cast)
+                .filter(x -> x.getValueType() == DataTypeDefXsd.STRING)
+                .map(Property::getValue)
+                .toList();
+        if (contentSpecificationId.getValue().size() != contentSpecificationIds.size()) {
+            throw new TemplateException("DPP template must only contain contentSpecificationIds of type Property with datatype xs:string");
+        }
+        contentSpecificationIds.stream()
+                .forEach(contentId -> {
+                    Reference semanticId = ReferenceBuilder.global(contentId);
+                    if (environment.getSubmodels().stream().noneMatch(submodel -> ReferenceHelper.equals(semanticId, submodel.getSemanticId()))) {
+                        throw new TemplateException(String.format(
+                                "DPP template does not contain submodel referenced in contentSpecificationIds (semanticId: %s)",
+                                ReferenceHelper.asString(semanticId)));
+                    }
+                });
+    }
+
+
     private OperationVariable[] createBatchDPPOperation(Submodel batch, OperationVariable[] input, OperationVariable[] inoutput) {
         if (Objects.isNull(input) || input.length == 0) {
             throw new IllegalArgumentException("missing input arguments (expected: 3, found: 0)");
         }
-        throw new UnsupportedOperationException("not implemented yet");
-        // find process SMT - no direct link - should create in model or implicit via same AAS?
+        Submodel process = getProcess(batch);
+        //TODO: need to get batchID instead of batchNo
+        getMandatoryProperty(Constants.BATCH_BATCH_NO_ID_SHORT, DataTypeDefXsd.STRING, batch.getSubmodelElements());
+        Instant start = parseDateTime(getMandatoryProperty(Constants.BATCH_START_ID_SHORT, DataTypeDefXsd.DATE_TIME, batch.getSubmodelElements()).getValue());
+        Instant end = parseDateTime(getMandatoryProperty(Constants.BATCH_END_ID_SHORT, DataTypeDefXsd.DATE_TIME, batch.getSubmodelElements()).getValue());
+        double outputAmount = Double.parseDouble(getMandatoryProperty(Constants.BATCH_OUTPUT_AMOUNT_ID_SHORT, DataTypeDefXsd.DOUBLE, batch.getSubmodelElements()).getValue());
+        String outputUnit = getMandatoryProperty(Constants.BATCH_OUTPUT_UNIT_ID_SHORT, DataTypeDefXsd.STRING, batch.getSubmodelElements()).getValue();
+        Map<Reference, String> userProvidedPropertyValues = userProvidedPropertiesFromAas(
+                getMandatoryElement(Constants.CREATE_ARGUMENT_USER_PROVIDED_PROPERTIES_ID_SHORT, input, DefaultSubmodelElementList.class));
+        SubmodelElementList parameterUserProvidedProperty = getMandatoryElement(Constants.CREATE_ARGUMENT_USER_PROVIDED_PROPERTIES_ID_SHORT, inoutput, SubmodelElementList.class);
+        try {
+            Blob blobTemplate = SemanticIdPath.builder()
+                    .semanticId(Constants.PROCESS_BATCH_DPP_TEMPLATE_SEMANTIC_ID)
+                    .build()
+                    .resolveUnique(process, Blob.class);
+            Environment template = EnvironmentSerializationManager
+                    .deserializerFor(DataFormat.forContentType(MediaType.parse(blobTemplate.getContentType())))
+                    .read(new ByteArrayInputStream(blobTemplate.getValue()))
+                    .getEnvironment();
+            validateDPPTemplate(template);
 
-        // check template for exactly 1 AAS & 1 submodel DPP metadata + n submodels
-        //        String batchId = getMandatoryProperty(Constants.PROCESS_CREATE_BATCH_DT_BATCH_ID_ID_SHORT, DataTypeDefXsd.STRING, input).getValue();
-        //        Instant start = parseDateTime(getMandatoryProperty(Constants.PROCESS_CREATE_BATCH_DT_START_ID_SHORT, DataTypeDefXsd.DATE_TIME, input).getValue());
-        //        Instant end = parseDateTime(getMandatoryProperty(Constants.PROCESS_CREATE_BATCH_DT_END_ID_SHORT, DataTypeDefXsd.DATE_TIME, input).getValue());
-        //        double outputAmount = Double.parseDouble(getMandatoryProperty(Constants.PROCESS_CREATE_BATCH_DT_OUTPUT_AMOUNT_ID_SHORT, DataTypeDefXsd.DOUBLE, input).getValue());
-        //        String outputUnit = getMandatoryProperty(Constants.PROCESS_CREATE_BATCH_DT_OUTPUT_UNIT_ID_SHORT, DataTypeDefXsd.STRING, input).getValue();
-        //        Map<Reference, String> userProvidedPropertyValues = userProvidedPropertiesFromAas(
-        //                getMandatoryElement(Constants.CREATE_ARGUMENT_USER_PROVIDED_PROPERTIES_ID_SHORT, input, DefaultSubmodelElementList.class));
-        //        SubmodelElementList parameterUserProvidedProperty = getMandatoryElement(Constants.CREATE_ARGUMENT_USER_PROVIDED_PROPERTIES_ID_SHORT, inoutput, SubmodelElementList.class);
-        //        try {
-        //            Environment template = instantiateBatchTemplate(batch.getId(), start, end, outputAmount, outputUnit, userProvidedPropertyValues);
-        //            save(template, serviceContext);
-        //            Submodel batchSubmodel = template.getSubmodels().stream()
-        //                    .filter(x -> ReferenceHelper.equals(x.getSemanticId(), Constants.SMT_BATCH_SEMANTIC_ID))
-        //                    .findFirst()
-        //                    .get();
-        //            AssetAdministrationShell aas = findParent(batch.getId());
-        //            aas.getSubmodels().add(ReferenceBuilder.forSubmodel(batchSubmodel));
-        //            serviceContext.getPersistence().save(aas);
-        //            return new OperationVariable[] {
-        //                    new DefaultOperationVariable.Builder()
-        //                            .value(new DefaultProperty.Builder()
-        //                                    .idShort(Constants.PROCESS_CREATE_BATCH_DT_BATCH_ENDPOINT_ID_SHORT)
-        //                                    .value(getSubmodelEndpoint(batchSubmodel.getId()))
-        //                                    .build())
-        //                            .build()
-        //            };
-        //        }
-        //        catch (MissingUserInputException e) {
-        //            parameterUserProvidedProperty.setValue(userProvidedPropertiesAsAas(e.getUserProvidedProperties()));
-        //            throw e;
-        //        }
-        //        catch (AmbiguousElementException | DeserializationException | ResourceNotFoundException e) {
-        //            throw new RuntimeException(String.format("Failed to create batch (processId: %s, reason: error instantiating batch template",
-        //                    batch.getId()), e);
-        //        }
-        //        catch (PersistenceException e) {
-        //            throw new RuntimeException(String.format("Failed to create batch (processId: %s, reason: unable to add new submodel to AAS",
-        //                    batch.getId()), e);
-        //        }
-        // return AASEndpoint, DPPEndpoint
+            instantiateTemplate(process, batch, template, start, end, userProvidedPropertyValues);
+            // TODO save into DPP repository
+            save(template, serviceContext);
+            String aasEndpoint = "";
+            String dppEndpoint = "";
+            // TODO set result AAS and DPP link after finish
+            //            EnvironmentHelper.resolve(ReferenceBuilder.forSubmodel(batch.getId(), Constants.BATCH_BATCH_DPP_ID_SHORT), batch, Property.class)
+            //                    .setValue(...);
+            return new OperationVariable[] {
+                    new DefaultOperationVariable.Builder()
+                            .value(new DefaultProperty.Builder()
+                                    .idShort(Constants.BATCH_CREATE_BATCH_DPP_AAS_ENDPOINT_ID_SHORT)
+                                    .value(aasEndpoint)
+                                    .build())
+                            .build(),
+                    new DefaultOperationVariable.Builder()
+                            .value(new DefaultProperty.Builder()
+                                    .idShort(Constants.BATCH_CREATE_BATCH_DPP_DPP_ENDPOINT_ID_SHORT)
+                                    .value(dppEndpoint)
+                                    .build())
+                            .build()
+            };
+        }
+        catch (MissingUserInputException e) {
+            parameterUserProvidedProperty.setValue(userProvidedPropertiesAsAas(e.getUserProvidedProperties()));
+            throw e;
+        }
+        catch (DeserializationException | AmbiguousElementException e) {
+            // TODO hadle properly
+            throw new TemplateException("...", e);
+        }
     }
 
 
     private OperationVariable[] createProductDPPsOperation(Submodel batch, OperationVariable[] input, OperationVariable[] inoutput) {
         throw new UnsupportedOperationException("not implemented yet");
-    }
-
-
-    private Environment instantiateBatchTemplate(
-                                                 String processSubmodelId,
-                                                 Instant start,
-                                                 Instant end,
-                                                 double outputAmount,
-                                                 String outputUnit,
-                                                 Map<Reference, String> userProvidedPropertyValues)
-            throws AmbiguousElementException, DeserializationException, ResourceNotFoundException {
-        // get batch SM
-        Submodel processSubmodel = submodels.get(processSubmodelId);
-        Blob batchTemplate = SemanticIdPath.builder()
-                // TODO kind-of-bug: if two blobs exist (e.g., batch/dpp template), and both have no idShort, one is selected at random
-                //      nowhere along the SemanticIdPath - EnvironmentHelper - ReferenceHelper line is checked if idShort == null
-                .semanticId(Constants.PROCESS_BATCH_DT_TEMPLATE_SEMANTIC_ID)
-                .build()
-                .resolveUnique(processSubmodel, Blob.class);
-        Environment template = EnvironmentSerializationManager
-                .deserializerFor(DataFormat.forContentType(MediaType.parse(batchTemplate.getContentType())))
-                .read(new ByteArrayInputStream(batchTemplate.getValue()))
-                .getEnvironment();
-        // identify batch submodel
-        List<Submodel> batchSubmodels = template.getSubmodels().stream()
-                .filter(x -> ReferenceHelper.equals(x.getSemanticId(), Constants.SMT_BATCH_SEMANTIC_ID))
-                .toList();
-        if (batchSubmodels.size() != 1) {
-            throw new TemplateException(String.format("batch DT template must contain exactly one submodel with semanticId '%s' (actual: %d)",
-                    ReferenceHelper.asString(Constants.SMT_BATCH_SEMANTIC_ID),
-                    batchSubmodels.size()));
-        }
-        Submodel batchSubmodel = batchSubmodels.getFirst();
-        // set batch metadata
-        EnvironmentHelper.resolve(ReferenceBuilder.forSubmodel(batchSubmodel.getId(), Constants.BATCH_START_ID_SHORT), batchSubmodel, Property.class)
-                .setValue(DateTimeFormatter.ISO_INSTANT.format(start));
-        EnvironmentHelper.resolve(ReferenceBuilder.forSubmodel(batchSubmodel.getId(), Constants.BATCH_END_ID_SHORT), batchSubmodel, Property.class)
-                .setValue(DateTimeFormatter.ISO_INSTANT.format(end));
-        EnvironmentHelper.resolve(ReferenceBuilder.forSubmodel(batchSubmodel.getId(), Constants.BATCH_OUTPUT_AMOUNT_ID_SHORT), batchSubmodel, Property.class)
-                .setValue(Double.toString(outputAmount));
-        EnvironmentHelper.resolve(ReferenceBuilder.forSubmodel(batchSubmodel.getId(), Constants.BATCH_OUTPUT_UNIT_ID_SHORT), batchSubmodel, Property.class)
-                .setValue(outputUnit);
-        // TODO batchSubmodel was null, is it allowed to just pass the batchSubmodel in this stage?
-        return instantiateTemplate(processSubmodel, batchSubmodel, template, start, end, userProvidedPropertyValues);
     }
 
 }
