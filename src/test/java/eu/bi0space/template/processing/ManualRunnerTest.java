@@ -21,11 +21,11 @@ import de.fraunhofer.iosb.ilt.faaast.service.endpoint.http.HttpEndpointConfig;
 import de.fraunhofer.iosb.ilt.faaast.service.filestorage.memory.FileStorageInMemoryConfig;
 import de.fraunhofer.iosb.ilt.faaast.service.messagebus.internal.MessageBusInternalConfig;
 import de.fraunhofer.iosb.ilt.faaast.service.persistence.memory.PersistenceInMemoryConfig;
+import eu.bi0space.dpp.creator.config.BatchTemplateProcessingConfig;
 import eu.bi0space.template.processing.config.DCOFConfig;
 import eu.bi0space.template.processing.config.DigitalTaggingConfig;
 import eu.bi0space.template.processing.config.MFTConfig;
 import eu.bi0space.template.processing.config.SCESConfig;
-import eu.bi0space.template.processing.config.TemplateProcessingConfig;
 import java.util.concurrent.CountDownLatch;
 import org.junit.Ignore;
 import org.junit.Test;
@@ -50,7 +50,7 @@ public class ManualRunnerTest {
                                 .sni(false)
                                 .build())
                         .messageBus(new MessageBusInternalConfig())
-                        .submodelTemplateProcessor(TemplateProcessingConfig.builder()
+                        .submodelTemplateProcessor(BatchTemplateProcessingConfig.builder()
                                 .dataCollectionConfig(DCOFConfig.builder().restEndpoint("http://localhost:5002").mqttEndpoint("tcp://localhost:1883").build())
                                 .digitalTaggingConfig(DigitalTaggingConfig.builder().endpoint("http://localhost:5003").build())
                                 .materialFlowConfig(MFTConfig.builder().endpoint("http://localhost:5001").build())

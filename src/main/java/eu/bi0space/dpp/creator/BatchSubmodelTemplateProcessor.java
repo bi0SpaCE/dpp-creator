@@ -26,9 +26,9 @@ import de.fraunhofer.iosb.ilt.faaast.service.model.exception.ResourceNotFoundExc
 import de.fraunhofer.iosb.ilt.faaast.service.model.serialization.DataFormat;
 import de.fraunhofer.iosb.ilt.faaast.service.util.ReferenceBuilder;
 import de.fraunhofer.iosb.ilt.faaast.service.util.ReferenceHelper;
+import eu.bi0space.dpp.creator.config.BatchTemplateProcessingConfig;
 import eu.bi0space.template.processing.AbstractTemplatingSubmodelTemplateProcessor;
 import eu.bi0space.template.processing.Constants;
-import eu.bi0space.template.processing.config.TemplateProcessingConfig;
 import eu.bi0space.template.processing.exception.MissingUserInputException;
 import eu.bi0space.template.processing.exception.TemplateException;
 import eu.bi0space.template.processing.model.LambdaConnectionOperationInfo;
@@ -58,9 +58,9 @@ import org.slf4j.LoggerFactory;
 /**
  * Implementation of {@link de.fraunhofer.iosb.ilt.faaast.service.filestorage.FileStorage} for file system storage.
  */
-public class BachtSubmodelTemplateProcessor extends AbstractTemplatingSubmodelTemplateProcessor<TemplateProcessingConfig> {
+public class BatchSubmodelTemplateProcessor extends AbstractTemplatingSubmodelTemplateProcessor<BatchTemplateProcessingConfig> {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger(BachtSubmodelTemplateProcessor.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(BatchSubmodelTemplateProcessor.class);
 
     @Override
     public boolean accept(Submodel submodel) {
