@@ -24,6 +24,7 @@
         <bi0SpaCE.version>0.1.0-SNAPSHOT</bi0SpaCE.version>
         <checkstyle.version>14.4.0</checkstyle.version>
         <commons.beanutils.version>1.9.4</commons.beanutils.version>
+        <faaast-client.version>1.1.0</faaast-client.version>
         <faaast-service.version>1.4.0-SNAPSHOT</faaast-service.version>
         <jackson.version>2.22.2</jackson.version>
         <junit.version>4.13.2</junit.version>
@@ -71,6 +72,18 @@
             <groupId>commons-beanutils</groupId>
             <artifactId>commons-beanutils</artifactId>
             <version>${commons.beanutils.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>de.fraunhofer.iosb.ilt.faaast.client</groupId>
+            <artifactId>core</artifactId>
+            <version>${faaast-client.version}</version>
+            <scope>test</scope>
+            <exclusions>
+                <exclusion>
+                    <groupId>de.fraunhofer.iosb.ilt.faaast.service</groupId>
+                    <artifactId>starter</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
         <dependency>
             <groupId>de.fraunhofer.iosb.ilt.faaast.service</groupId>
