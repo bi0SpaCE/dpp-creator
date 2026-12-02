@@ -18,6 +18,7 @@ import com.google.common.net.MediaType;
 import de.fraunhofer.iosb.ilt.faaast.client.exception.ConnectivityException;
 import de.fraunhofer.iosb.ilt.faaast.client.exception.StatusCodeException;
 import de.fraunhofer.iosb.ilt.faaast.client.interfaces.AASRepositoryInterface;
+import de.fraunhofer.iosb.ilt.faaast.client.interfaces.BaseInterface;
 import de.fraunhofer.iosb.ilt.faaast.client.interfaces.ConceptDescriptionRepositoryInterface;
 import de.fraunhofer.iosb.ilt.faaast.client.interfaces.SubmodelRepositoryInterface;
 import de.fraunhofer.iosb.ilt.faaast.service.dataformat.DeserializationException;
@@ -36,6 +37,10 @@ import de.fraunhofer.iosb.ilt.faaast.service.util.EnvironmentHelper;
 import de.fraunhofer.iosb.ilt.faaast.service.util.ReferenceBuilder;
 import de.fraunhofer.iosb.ilt.faaast.service.util.ReferenceHelper;
 import eu.bi0space.dpp.creator.config.BatchTemplateProcessingConfig;
+import eu.bi0space.dpp.creator.config.repository.AuthHeaderDPPRepositoryConfig;
+import eu.bi0space.dpp.creator.config.repository.BasicAuthDPPRepositoryConfig;
+import eu.bi0space.dpp.creator.config.repository.DPPRepositoryConfig;
+import eu.bi0space.dpp.creator.config.repository.NoAuthDPPRepositoryConfig;
 import eu.bi0space.template.processing.AbstractTemplatingSubmodelTemplateProcessor;
 import eu.bi0space.template.processing.Constants;
 import eu.bi0space.template.processing.exception.MissingUserInputException;
@@ -186,7 +191,7 @@ public class BatchSubmodelTemplateProcessor extends AbstractTemplatingSubmodelTe
         if (contentSpecificationId.getValue().size() != contentSpecificationIds.size()) {
             throw new TemplateException("DPP template must only contain contentSpecificationIds of type Property with datatype xs:string");
         }
-        contentSpecificationIds.stream()
+        contentSpecificationIds
                 .forEach(contentId -> {
                     Reference semanticId = ReferenceBuilder.global(contentId);
                     if (environment.getSubmodels().stream().noneMatch(submodel -> ReferenceHelper.equals(semanticId, submodel.getSemanticId()))) {
@@ -219,7 +224,7 @@ public class BatchSubmodelTemplateProcessor extends AbstractTemplatingSubmodelTe
                     .getEnvironment();
             validateDPPTemplate(template);
             instantiateTemplate(process, batch, template, start, end, userProvidedPropertyValues);
-            saveToDppRegistry(template);
+            saveToDppRepository(template);
             AssetAdministrationShell aas = template.getAssetAdministrationShells().getFirst();
             String aasEndpoint = getAasEndpoint(aas.getId());
             String dppEndpoint = getDppEndpoint(aasEndpoint);
@@ -262,7 +267,7 @@ public class BatchSubmodelTemplateProcessor extends AbstractTemplatingSubmodelTe
         Instant end = parseDateTime(getMandatoryProperty(Constants.BATCH_END_ID_SHORT, DataTypeDefXsd.DATE_TIME, batch.getSubmodelElements()).getValue());
         double outputAmount = Double.parseDouble(getMandatoryProperty(Constants.BATCH_OUTPUT_AMOUNT_ID_SHORT, DataTypeDefXsd.DOUBLE, batch.getSubmodelElements()).getValue());
         if (!isPositiveIntValue(outputAmount)) {
-            throw new TemplateException(String.format("outputAmount of the Batch DT must be a positive integer (actual: %d)", outputAmount));
+            throw new TemplateException(String.format("outputAmount of the Batch DT must be a positive integer (actual: %f)", outputAmount));
         }
         int amount = (int) outputAmount;
         Map<Reference, String> userProvidedPropertyValues = userProvidedPropertiesFromAas(
@@ -287,7 +292,7 @@ public class BatchSubmodelTemplateProcessor extends AbstractTemplatingSubmodelTe
         for (int i = 1; i <= amount; i++) {
             try {
                 instantiateTemplate(process, batch, template, start, end, userProvidedPropertyValues);
-                saveToDppRegistry(template);
+                saveToDppRepository(template);
                 AssetAdministrationShell aas = template.getAssetAdministrationShells().getFirst();
                 String aasEndpoint = getAasEndpoint(aas.getId());
                 String dppEndpoint = getDppEndpoint(aasEndpoint);
@@ -351,11 +356,10 @@ public class BatchSubmodelTemplateProcessor extends AbstractTemplatingSubmodelTe
     }
 
 
-    private void saveToDppRegistry(Environment environment) {
-        final String errorMessage = "failed to save template in DPP registry";
+    private void saveToDppRepository(Environment environment) {
+        final String errorMessage = "failed to save template in DPP repository";
         try {
-            // TODO probably need to add URL suffix for each interface
-            AASRepositoryInterface aasRepository = new AASRepositoryInterface(new URI(config.getDppRepositoryUrl().url()));
+            AASRepositoryInterface aasRepository = decorate(new AASRepositoryInterface.Builder(), config.getDppRepositoryConfig()).build();
             for (var aas: environment.getAssetAdministrationShells()) {
                 try {
                     aasRepository.post(aas);
@@ -364,16 +368,17 @@ public class BatchSubmodelTemplateProcessor extends AbstractTemplatingSubmodelTe
                     throw new TemplateException(errorMessage, e);
                 }
             }
-            SubmodelRepositoryInterface submodelrepository = new SubmodelRepositoryInterface(new URI(config.getDppRepositoryUrl().url()));
+            SubmodelRepositoryInterface submodelRepository = decorate(new SubmodelRepositoryInterface.Builder(), config.getDppRepositoryConfig()).build();
             for (var submodel: environment.getSubmodels()) {
                 try {
-                    submodelrepository.post(submodel);
+                    submodelRepository.post(submodel);
                 }
                 catch (ConnectivityException | StatusCodeException e) {
                     throw new TemplateException(errorMessage, e);
                 }
             }
-            ConceptDescriptionRepositoryInterface conceptDescriptionRepository = new ConceptDescriptionRepositoryInterface(new URI(config.getDppRepositoryUrl().url()));
+            ConceptDescriptionRepositoryInterface conceptDescriptionRepository = decorate(new ConceptDescriptionRepositoryInterface.Builder(),
+                    config.getDppRepositoryConfig()).build();
             for (var conceptDescription: environment.getConceptDescriptions()) {
                 try {
                     conceptDescriptionRepository.post(conceptDescription);
@@ -386,6 +391,19 @@ public class BatchSubmodelTemplateProcessor extends AbstractTemplatingSubmodelTe
         catch (URISyntaxException e) {
             throw new TemplateException(errorMessage, e);
         }
+    }
+
+
+    private <T extends BaseInterface.AbstractBuilder> T decorate(T builder, DPPRepositoryConfig config) throws URISyntaxException {
+        switch (config) {
+            case BasicAuthDPPRepositoryConfig b -> builder.useBasicAuthentication(b.username(), b.password());
+            case AuthHeaderDPPRepositoryConfig a -> builder.authenticationHeaderProvider(a::header);
+            case NoAuthDPPRepositoryConfig ignored -> {
+            }
+            default -> throw new IllegalStateException("Unexpected value: " + config);
+        }
+        builder.endpoint(new URI(config.url()));
+        return builder;
     }
 
 
@@ -406,8 +424,8 @@ public class BatchSubmodelTemplateProcessor extends AbstractTemplatingSubmodelTe
 
 
     private String getDppEndpoint(String aasId) {
-        // TODO prooobably not correct and needs fixing
-        return config.getDppRepositoryUrl().url() + "/v1/dpps/" + EncodingHelper.urlEncode(aasId);
+        // See also: ReadDppByIdRequestMapper.java:33 and ReadDppByIdRequestMapper.java:43
+        return config.getDppRepositoryConfig().url() + "/v1/dpps/" + EncodingHelper.base64UrlEncode(aasId);
     }
 
 

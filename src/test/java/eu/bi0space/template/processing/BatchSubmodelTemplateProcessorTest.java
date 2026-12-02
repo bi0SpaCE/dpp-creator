@@ -36,10 +36,7 @@ import de.fraunhofer.iosb.ilt.faaast.service.util.PortHelper;
 import de.fraunhofer.iosb.ilt.faaast.service.util.ReferenceHelper;
 import eu.bi0space.dpp.creator.BatchSubmodelTemplateProcessor;
 import eu.bi0space.dpp.creator.config.BatchTemplateProcessingConfig;
-import eu.bi0space.template.processing.config.DCOFConfig;
-import eu.bi0space.template.processing.config.DigitalTaggingConfig;
-import eu.bi0space.template.processing.config.MFTConfig;
-import eu.bi0space.template.processing.config.SCESConfig;
+import eu.bi0space.dpp.creator.config.repository.NoAuthDPPRepositoryConfig;
 import eu.bi0space.template.processing.fixture.aas.AasFixture;
 import eu.bi0space.template.processing.fixture.aas.AasTemplates;
 import eu.bi0space.template.processing.fixture.aas.BatchDT;
@@ -82,13 +79,11 @@ import org.junit.Test;
  * <li>Correctly stores the DPP at the DPP repository (an actual FA³ST service whose stored DPP is retrieved via the
  * FA³ST client)</li>
  * </ul>
+ *
+ * // TODO once process services are extracted from AbstractSMTProcessor, get dependency batch-dt-creator and test if
+ * process services are really called correctly.
  */
 public class BatchSubmodelTemplateProcessorTest {
-
-    private static final String DCOF_MQTT_ENDPOINT = "tcp://localhost:1883";
-    private static final String DIGITAL_TAGGING_ENDPOINT = "http://localhost:5003";
-    private static final String MATERIAL_FLOW_ENDPOINT = "http://localhost:5001";
-    private static final String SCES_ENDPOINT = "http://localhost:5004";
 
     private static final String SENSOR_ID = UUID.randomUUID().toString();
     private static final double SENSOR_MEASUREMENT = 42.0;
@@ -154,9 +149,9 @@ public class BatchSubmodelTemplateProcessorTest {
 
 
     /**
-     * Verifies that the created DPP is stored at the DPP repository and can be retrieved from there: a real FA³ST
-     * service acts as the DPP repository, the batch is registered via its HTTP API and the DPP created by the
-     * CreateBatchDPP operation is retrieved via the FA³ST client.
+     * Verifies that the created DPP is stored at the DPP repository and can be retrieved from there: the same FA³ST service
+     * will have an HttpEndpoint to which the
+     * BatchSMTProcessor will POST the DPP.
      */
     @Test
     public void testStoresDPPAtRepository() throws Exception {
@@ -179,12 +174,13 @@ public class BatchSubmodelTemplateProcessorTest {
                 .fileStorage(new FileStorageInMemoryConfig())
                 .endpoint(HttpEndpointConfig.builder()
                         .hostname("http://localhost")
+                        .pathPrefix("/")
                         .port(port)
                         .ssl(false)
                         .sni(false)
                         .build())
                 .messageBus(new MessageBusInternalConfig())
-                .submodelTemplateProcessor(batchProcessorConfig(dcofHttp.uri("/")))
+                .submodelTemplateProcessor(batchProcessorConfig(URI.create("http://localhost:" + port)))
                 .build());
         try {
             service.start();
@@ -311,15 +307,9 @@ public class BatchSubmodelTemplateProcessorTest {
     private record DPPTemplate(String aasId, String dppSubmodelId, String contentSubmodelId, byte[] content) {}
 
 
-    private BatchTemplateProcessingConfig batchProcessorConfig(URI dcofEndpoint) {
+    private BatchTemplateProcessingConfig batchProcessorConfig(URI dppRepoEndpoint) {
         return BatchTemplateProcessingConfig.builder()
-                .dataCollectionConfig(DCOFConfig.builder()
-                        .restEndpoint(dcofEndpoint.toString())
-                        .mqttEndpoint(DCOF_MQTT_ENDPOINT)
-                        .build())
-                .digitalTaggingConfig(DigitalTaggingConfig.builder().endpoint(DIGITAL_TAGGING_ENDPOINT).build())
-                .materialFlowConfig(MFTConfig.builder().endpoint(MATERIAL_FLOW_ENDPOINT).build())
-                .scesConfig(SCESConfig.builder().endpoint(SCES_ENDPOINT).build())
+                .dppRepositoryConfig(new NoAuthDPPRepositoryConfig(dppRepoEndpoint.toString()))
                 .build();
     }
 }

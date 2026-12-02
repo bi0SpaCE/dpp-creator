@@ -21,6 +21,7 @@
         </developer>
     </developers>
     <properties>
+        <aas4j.version>3.0.1</aas4j.version>
         <bi0SpaCE.version>0.1.0-SNAPSHOT</bi0SpaCE.version>
         <checkstyle.version>14.4.0</checkstyle.version>
         <commons.beanutils.version>1.9.4</commons.beanutils.version>
@@ -47,6 +48,40 @@
         <spring.version>6.2.0</spring.version>
         <tika.version>2.9.2</tika.version>
     </properties>
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>de.fraunhofer.iosb.ilt.faaast.service</groupId>
+                <artifactId>dataformat-json</artifactId>
+                <version>${faaast-service.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.digitaltwin.aas4j</groupId>
+                <artifactId>aas4j-dataformat-aasx</artifactId>
+                <version>${aas4j.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.digitaltwin.aas4j</groupId>
+                <artifactId>aas4j-dataformat-core</artifactId>
+                <version>${aas4j.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.digitaltwin.aas4j</groupId>
+                <artifactId>aas4j-dataformat-json</artifactId>
+                <version>${aas4j.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.digitaltwin.aas4j</groupId>
+                <artifactId>aas4j-dataformat-xml</artifactId>
+                <version>${aas4j.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.digitaltwin.aas4j</groupId>
+                <artifactId>aas4j-model</artifactId>
+                <version>${aas4j.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
     <dependencies>
         <dependency>
             <groupId>ch.qos.logback</groupId>

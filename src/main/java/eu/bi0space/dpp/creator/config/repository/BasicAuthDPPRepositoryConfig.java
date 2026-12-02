@@ -13,21 +13,19 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package eu.bi0space.dpp.creator.config;
+package eu.bi0space.dpp.creator.config.repository;
 
-import java.util.Map;
-import java.util.Objects;
-import java.util.function.Supplier;
 
 
 /**
- * DPP repository configuration.
+ * DPP repository configuration with basic auth.
  * @param url URL of DPP repository
- * @param authHeaderSupplier Supply an auth header. May return null.
+ * @param username basic auth username.
+ * @param password basic auth password
  */
-public record DPPRepositoryConfig(String url, Supplier<Map.Entry<String, String>> authHeaderSupplier) {
+public record BasicAuthDPPRepositoryConfig(String url, String username, String password) implements DPPRepositoryConfig{
 
-    public DPPRepositoryConfig {
-        Objects.requireNonNull(url);
+    public BasicAuthDPPRepositoryConfig {
+        java.util.Objects.requireNonNull(url);
     }
 }

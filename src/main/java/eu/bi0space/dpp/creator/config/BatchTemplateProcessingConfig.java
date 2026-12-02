@@ -15,6 +15,7 @@
 package eu.bi0space.dpp.creator.config;
 
 import eu.bi0space.dpp.creator.BatchSubmodelTemplateProcessor;
+import eu.bi0space.dpp.creator.config.repository.DPPRepositoryConfig;
 import eu.bi0space.template.processing.config.AbstractTemplateProcessingConfig;
 
 import java.util.Objects;
@@ -27,7 +28,7 @@ public class BatchTemplateProcessingConfig extends AbstractTemplateProcessingCon
 
     private DPPRepositoryConfig dppRepositoryConfig;
 
-    public DPPRepositoryConfig getDppRepositoryUrl() {
+    public DPPRepositoryConfig getDppRepositoryConfig() {
         return dppRepositoryConfig;
     }
 
