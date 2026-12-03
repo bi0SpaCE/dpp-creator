@@ -18,18 +18,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Check out dpp-templating-engine
-        uses: actions/checkout@v4
-        with:
-          repository: bi0SpaCE/dpp-templating-engine
-          path: dpp-templating-engine
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
           cache: maven
-      - name: Install dpp-templating-engine
-        working-directory: dpp-templating-engine
-        run: mvn -B -ntp install -DskipTests
+          server-id: github # must match the repository/distributionManagement id in pom.xml
+          server-username: GITHUB_ACTOR # name of the env variable with the username
+          server-password: GITHUB_TOKEN # name of the env variable with the token
       - name: Build
         run: mvn -B -ntp install
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

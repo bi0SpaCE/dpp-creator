@@ -33,10 +33,12 @@ import de.fraunhofer.iosb.ilt.faaast.service.messagebus.internal.MessageBusInter
 import de.fraunhofer.iosb.ilt.faaast.service.model.IdShortPath;
 import de.fraunhofer.iosb.ilt.faaast.service.persistence.memory.PersistenceInMemoryConfig;
 import de.fraunhofer.iosb.ilt.faaast.service.util.PortHelper;
+import de.fraunhofer.iosb.ilt.faaast.service.util.ReferenceBuilder;
 import de.fraunhofer.iosb.ilt.faaast.service.util.ReferenceHelper;
 import eu.bi0space.dpp.creator.BatchSubmodelTemplateProcessor;
 import eu.bi0space.dpp.creator.config.BatchTemplateProcessingConfig;
 import eu.bi0space.dpp.creator.config.repository.NoAuthDPPRepositoryConfig;
+import eu.bi0space.template.processing.config.DCOFConfig;
 import eu.bi0space.template.processing.fixture.aas.AasFixture;
 import eu.bi0space.template.processing.fixture.aas.AasTemplates;
 import eu.bi0space.template.processing.fixture.aas.BatchDT;
@@ -48,6 +50,7 @@ import eu.bi0space.template.processing.fixture.server.http.service.TimeSeriesEle
 import eu.bi0space.template.processing.fixture.templating.TemplatingAssertions;
 import eu.bi0space.template.processing.fixture.templating.TemplatingUnits;
 import eu.bi0space.template.processing.fixture.templating.TestUnit;
+import eu.bi0space.template.processing.util.DPPRepositoryFixture;
 import java.net.URI;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -61,9 +64,15 @@ import org.eclipse.digitaltwin.aas4j.v3.model.OperationResult;
 import org.eclipse.digitaltwin.aas4j.v3.model.OperationVariable;
 import org.eclipse.digitaltwin.aas4j.v3.model.Property;
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
+import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElement;
+import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElementList;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultEnvironment;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultOperation;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultOperationVariable;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultProperty;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultReferenceElement;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSubmodel;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSubmodelElementList;
 import org.junit.Rule;
 import org.junit.Test;
 
@@ -75,12 +84,12 @@ import org.junit.Test;
  * <li>Correctly retrieves data from batch (the metadata of the registered batch submodel)</li>
  * <li>Correctly calls and retrieves data from process services (the process's Sensor service)</li>
  * <li>Correctly stores the DPP instantiated from the given template (the template contains 1 AAS, 1 DPP metadata
- * submodel and n content submodels)</li>
+ * submodel and 1 content submodel)</li>
  * <li>Correctly stores the DPP at the DPP repository (an actual FA³ST service whose stored DPP is retrieved via the
  * FA³ST client)</li>
  * </ul>
  *
- * // TODO once process services are extracted from AbstractSMTProcessor, get dependency batch-dt-creator and test if
+ * // once process services are extracted from AbstractSMTProcessor, get dependency batch-dt-creator and test if
  * process services are really called correctly.
  */
 public class BatchSubmodelTemplateProcessorTest {
@@ -91,7 +100,10 @@ public class BatchSubmodelTemplateProcessorTest {
     private static final String BATCH_OUTPUT_UNIT = "kg";
     private static final String DPP_CONTENT_SPECIFICATION_ID = "urn:example:content-specification-id";
     private static final String CONTENT_SUBMODEL_ID_SHORT = "Content";
+    private static final String DPP_METADATA_SUBMODEL_ID_SHORT = "DPPMetadata";
 
+    @Rule
+    public final DPPRepositoryFixture dppRepositoryFixture = new DPPRepositoryFixture();
     @Rule
     public final DCOFHttpServerFixture dcofHttp = new DCOFHttpServerFixture();
 
@@ -118,15 +130,15 @@ public class BatchSubmodelTemplateProcessorTest {
 
 
     /**
-     * Verifies the complete templating mechanism: operation registration, the CreateBatchDPP operation (invoked
-     * without any input; all batch data is read from the registered batch submodel) and the evaluation of all
-     * template expressions within the instantiated DPP.
+     * Verifies the complete templating mechanism: operation registration, the CreateBatchDPP operation (invoked with
+     * only the mandatory UserProvidedProperties argument; all other batch data is read from the registered batch
+     * submodel) and the evaluation of all template expressions within the instantiated DPP.
      */
     @Test
     public void testTemplatingMechanismFull() throws Exception {
         Instant batchStart = Instant.now().minus(5, ChronoUnit.HOURS);
         Instant batchEnd = Instant.now().minus(1, ChronoUnit.HOURS);
-        Submodel batchDT = AasTemplates.batchWith(batchStart, batchEnd, BATCH_OUTPUT_AMOUNT, BATCH_OUTPUT_UNIT);
+        Submodel batchDT = batchDT(batchStart, batchEnd, BATCH_OUTPUT_AMOUNT, BATCH_OUTPUT_UNIT);
         List<TestUnit> tests = TemplatingUnits.templatingTestCases(SENSOR_ID, SENSOR_MEASUREMENT, batchDT);
         stubSensorData(batchStart, batchEnd);
         DPPTemplate dppTemplate = buildDPPTemplate(tests);
@@ -138,8 +150,8 @@ public class BatchSubmodelTemplateProcessorTest {
 
         OperationVariable[] operationResult = environment.invoke(
                 Constants.BATCH_CREATE_BATCH_DPP_ID_SHORT,
-                new OperationVariable[0],
-                new OperationVariable[0]);
+                BatchDT.createBatchInoutputs(),
+                BatchDT.createBatchInoutputs());
 
         assertCreateBatchDPPOperationResult(operationResult, dppTemplate);
         assertPersistedDppEnvironment(environment, dppTemplate);
@@ -149,22 +161,57 @@ public class BatchSubmodelTemplateProcessorTest {
 
 
     /**
-     * Verifies that the created DPP is stored at the DPP repository and can be retrieved from there: the same FA³ST service
-     * will have an HttpEndpoint to which the
-     * BatchSMTProcessor will POST the DPP.
+     * Verifies the complete templating mechanism with the DPP repository configured: operation registration, the
+     * CreateBatchDPP operation (invoked with only the mandatory UserProvidedProperties argument; all other batch
+     * data is read from the registered batch submodel) and the storage of the created DPP's AAS and submodels at
+     * the DPP repository. The evaluation of the template itself is covered by {@link #testTemplatingMechanismFull()}
+     * - with a repository configured, the processor stores the DPP there instead of the local persistence.
+     */
+    @Test
+    public void testDppStoredAtRemoteRepository() throws Exception {
+        Instant batchStart = Instant.now().minus(5, ChronoUnit.HOURS);
+        Instant batchEnd = Instant.now().minus(1, ChronoUnit.HOURS);
+        Submodel batchDT = batchDT(batchStart, batchEnd, BATCH_OUTPUT_AMOUNT, BATCH_OUTPUT_UNIT);
+        List<TestUnit> tests = TemplatingUnits.templatingTestCases(SENSOR_ID, SENSOR_MEASUREMENT, batchDT);
+        stubSensorData(batchStart, batchEnd);
+        DPPTemplate dppTemplate = buildDPPTemplate(tests);
+        Submodel processDT = ProcessDT.processDT(BatchDT.serialize(batchDT), dppTemplate.content());
+
+        var environment = startProcessingEnvironment(processDT, batchDT, dppRepositoryFixture.baseUri());
+
+        assertTrue(environment.registerSubmodel());
+        assertTrue(environment.hasOperationProvider(Constants.BATCH_CREATE_BATCH_DPP_ID_SHORT));
+
+        OperationVariable[] operationResult = environment.invoke(
+                Constants.BATCH_CREATE_BATCH_DPP_ID_SHORT,
+                BatchDT.createBatchInoutputs(),
+                BatchDT.createBatchInoutputs());
+
+        dppRepositoryFixture.assertShellCreated(dppTemplate.aasId());
+        dppRepositoryFixture.assertSubmodelCreated(dppTemplate.dppSubmodelId());
+        dppRepositoryFixture.assertSubmodelCreated(dppTemplate.contentSubmodelId());
+        assertCreateBatchDPPOperationResult(operationResult, dppTemplate);
+    }
+
+
+    /**
+     * Verifies that only the DPP is stored at the DPP repository: the FA³ST service under test is itself configured
+     * as the DPP repository (via the SMT processor's DPP repository config) and the holder, the process DT and the
+     * batch DT are part of its initial model instead of being stored via the repository's HTTP API - only the DPP
+     * the CreateBatchDPP operation creates is POSTed to (and retrievable from) the repository.
      */
     @Test
     public void testStoresDPPAtRepository() throws Exception {
         Instant batchStart = Instant.now().minus(5, ChronoUnit.HOURS);
         Instant batchEnd = Instant.now().minus(1, ChronoUnit.HOURS);
-        Submodel batchDT = AasTemplates.batchWith(batchStart, batchEnd, BATCH_OUTPUT_AMOUNT, BATCH_OUTPUT_UNIT);
-        List<TestUnit> tests = TemplatingUnits.templatingTestCases(SENSOR_ID, SENSOR_MEASUREMENT, batchDT);
+        Submodel batchDT = batchDT(batchStart, batchEnd, BATCH_OUTPUT_AMOUNT, BATCH_OUTPUT_UNIT);
         stubSensorData(batchStart, batchEnd);
+        List<TestUnit> tests = TemplatingUnits.templatingTestCases(SENSOR_ID, SENSOR_MEASUREMENT, batchDT);
         DPPTemplate dppTemplate = buildDPPTemplate(tests);
         Submodel processDT = ProcessDT.processDT(BatchDT.serialize(batchDT), dppTemplate.content());
         AssetAdministrationShell holder = AasTemplates.holderFor(processDT, batchDT);
 
-        int port = PortHelper.findFreePort();
+        int dppRepositoryPort = PortHelper.findFreePort();
         Service service = new Service(new ServiceConfig.Builder()
                 .core(new CoreConfig.Builder()
                         .requestHandlerThreadPoolSize(2)
@@ -175,24 +222,28 @@ public class BatchSubmodelTemplateProcessorTest {
                 .endpoint(HttpEndpointConfig.builder()
                         .hostname("http://localhost")
                         .pathPrefix("/")
-                        .port(port)
+                        .port(dppRepositoryPort)
                         .ssl(false)
                         .sni(false)
                         .build())
                 .messageBus(new MessageBusInternalConfig())
-                .submodelTemplateProcessor(batchProcessorConfig(URI.create("http://localhost:" + port)))
+                .submodelTemplateProcessor(batchProcessorConfig(URI.create("http://localhost:" + dppRepositoryPort)))
                 .build());
         try {
             service.start();
 
-            AASRepositoryInterface aasRepository = new AASRepositoryInterface(new URI(String.format("http://localhost:%d", port)));
-            SubmodelRepositoryInterface submodelRepository = new SubmodelRepositoryInterface(new URI(String.format("http://localhost:%d", port)));
+            AASRepositoryInterface aasRepository = new AASRepositoryInterface(new URI(String.format("http://localhost:%d", dppRepositoryPort)));
+            SubmodelRepositoryInterface submodelRepository = new SubmodelRepositoryInterface(new URI(String.format("http://localhost:%d", dppRepositoryPort)));
             aasRepository.post(holder);
             submodelRepository.post(processDT);
             submodelRepository.post(batchDT);
 
+            OperationVariable[] userProvidedProperties = BatchDT.createBatchInoutputs();
             OperationResult operationResult = submodelRepository.getSubmodelInterface(batchDT.getId())
-                    .invokeOperationSync(IdShortPath.parse(Constants.BATCH_CREATE_BATCH_DPP_ID_SHORT), List.of(), List.of(), null);
+                    .invokeOperationSync(IdShortPath.parse(Constants.BATCH_CREATE_BATCH_DPP_ID_SHORT),
+                            List.of(userProvidedProperties),
+                            List.of(userProvidedProperties),
+                            null);
 
             assertCreateBatchDPPOperationResult(operationResult.getOutputArguments().toArray(OperationVariable[]::new), dppTemplate);
             // the DPP AAS is retrievable from the DPP repository
@@ -203,7 +254,7 @@ public class BatchSubmodelTemplateProcessorTest {
             assertTrue(dppAAS.getSubmodels().stream()
                     .map(x -> x.getKeys().getLast().getValue())
                     .anyMatch(dppTemplate.dppSubmodelId()::equals));
-            // the DPP metadata submodel, the content submodel and the submodel with the evaluated identifier
+            // the DPP metadata submodel and the content submodel with the evaluated test units and identifier
             // expression are retrievable as well
             assertDppMetadataSubmodel(submodelRepository.getSubmodelInterface(dppTemplate.dppSubmodelId()).get());
             TemplatingAssertions.assertExpressionResults(submodelRepository.getSubmodelInterface(dppTemplate.contentSubmodelId()).get(), tests);
@@ -217,47 +268,54 @@ public class BatchSubmodelTemplateProcessorTest {
 
 
     /**
-     * The DPP template under test: an environment with one AAS, one DPP metadata submodel, one content submodel with
-     * the given test units and the DPP-own property the {@code ${this:...}} test unit retrieves, and one submodel
-     * with an identifier expression.
+     * The DPP template under test: an environment with one AAS, one DPP metadata submodel with the content
+     * specification id of the content submodel and one content submodel - the submodel the processor GETs for the
+     * DppContext, i.e. the {@code ${this:...}} scope; it contains the given test units, the DPP-own property the
+     * {@code ${this:...}} test unit retrieves and an identifier expression its id is evaluated from -.
      */
     private static DPPTemplate buildDPPTemplate(List<TestUnit> tests) throws SerializationException {
         Submodel dppSubmodel = new DefaultSubmodel.Builder()
                 .id(AasFixture.randomIdShort())
-                .idShort(Constants.BATCH_BATCH_DPP_ID_SHORT)
+                .idShort(DPP_METADATA_SUBMODEL_ID_SHORT)
                 .semanticId(Constants.DPP_METADATA_V1_SEMANTIC_ID)
-                .submodelElements(new DefaultProperty.Builder()
+                .submodelElements(new DefaultSubmodelElementList.Builder()
                         .idShort(Constants.DPP_METADATA_CONTENT_SPECIFICATION_ID_ID_SHORT)
-                        .valueType(DataTypeDefXsd.STRING)
-                        .value(DPP_CONTENT_SPECIFICATION_ID)
+                        .semanticId(Constants.DPP_METADATA_CONTENT_SPECIFICATION_ID_SEMANTIC_ID)
+                        .value(new DefaultProperty.Builder()
+                                .idShort(AasFixture.randomIdShort())
+                                .valueType(DataTypeDefXsd.STRING)
+                                .value(DPP_CONTENT_SPECIFICATION_ID)
+                                .build())
                         .build())
                 .build();
         DefaultSubmodel.Builder contentBuilder = new DefaultSubmodel.Builder()
-                .id(AasFixture.randomIdShort())
+                .id(AasTemplates.ADDITIONAL_SUBMODEL_ID)
                 .idShort(CONTENT_SUBMODEL_ID_SHORT)
+                .semanticId(ReferenceBuilder.global(DPP_CONTENT_SPECIFICATION_ID))
                 .submodelElements(TemplatingUnits.dppOwnProperty());
         tests.forEach(test -> contentBuilder.submodelElements(test.submodelElement()));
-        Submodel contentSubmodel = contentBuilder.build();
-        Submodel additionalSubmodel = AasTemplates.submodelWithIdentifierExpression();
-        AssetAdministrationShell dppAAS = AasTemplates.holderFor(dppSubmodel, contentSubmodel, additionalSubmodel);
+        Submodel contentSubmodel = BatchDT.attachQualifier(contentBuilder.build(),
+                Constants.FIELD_IDENTIFIABLE_ID,
+                AasTemplates.ADDITIONAL_SUBMODEL_ID_EXPRESSION);
+        AssetAdministrationShell dppAAS = AasTemplates.holderFor(dppSubmodel, contentSubmodel);
         Environment template = new DefaultEnvironment.Builder()
                 .assetAdministrationShells(dppAAS)
-                .submodels(List.of(dppSubmodel, contentSubmodel, additionalSubmodel))
+                .submodels(List.of(dppSubmodel, contentSubmodel))
                 .build();
-        return new DPPTemplate(dppAAS.getId(), dppSubmodel.getId(), contentSubmodel.getId(), AasTemplates.serializeEnvironment(template));
+        return new DPPTemplate(dppAAS.getId(), dppSubmodel.getId(), AasTemplates.ADDITIONAL_SUBMODEL_EXPECTED_ID, AasTemplates.serializeEnvironment(template));
     }
 
 
     /**
      * The AASEndpoint and DPPEndpoint the CreateBatchDPP operation returned point to the created DPP AAS and to the
-     * DPP metadata submodel.
+     * DPP within the DPP repository (a DPP is identified by the id of its AAS).
      */
     private static void assertCreateBatchDPPOperationResult(OperationVariable[] operationResult, DPPTemplate dppTemplate) {
         assertEquals(2, operationResult.length);
         Property aasEndpoint = OperationResults.operationResultProperty(operationResult, Constants.BATCH_CREATE_BATCH_DPP_AAS_ENDPOINT_ID_SHORT);
         Property dppEndpoint = OperationResults.operationResultProperty(operationResult, Constants.BATCH_CREATE_BATCH_DPP_DPP_ENDPOINT_ID_SHORT);
         assertEquals(dppTemplate.aasId(), OperationResults.endpointIdentifier(aasEndpoint.getValue()));
-        assertEquals(dppTemplate.dppSubmodelId(), OperationResults.endpointIdentifier(dppEndpoint.getValue()));
+        assertEquals(dppTemplate.aasId(), OperationResults.endpointIdentifier(dppEndpoint.getValue()));
     }
 
 
@@ -275,20 +333,108 @@ public class BatchSubmodelTemplateProcessorTest {
 
 
     /**
-     * The given submodel is the DPP metadata submodel with its content specification id.
+     * The given submodel is the DPP metadata submodel with the content specification ids of its content submodels.
      */
     private static void assertDppMetadataSubmodel(Submodel dppSubmodel) {
         assertTrue(ReferenceHelper.equals(Constants.DPP_METADATA_V1_SEMANTIC_ID, dppSubmodel.getSemanticId()));
-        assertEquals(DPP_CONTENT_SPECIFICATION_ID,
-                AasTemplates.propertyByIdShort(dppSubmodel, Constants.DPP_METADATA_CONTENT_SPECIFICATION_ID_ID_SHORT).getValue());
+        SubmodelElementList contentSpecificationIds = (SubmodelElementList) dppSubmodel.getSubmodelElements().stream()
+                .filter(x -> Objects.equals(x.getIdShort(), Constants.DPP_METADATA_CONTENT_SPECIFICATION_ID_ID_SHORT))
+                .findFirst()
+                .orElseThrow();
+        assertTrue(ReferenceHelper.equals(Constants.DPP_METADATA_CONTENT_SPECIFICATION_ID_SEMANTIC_ID, contentSpecificationIds.getSemanticId()));
+        assertEquals(List.of(DPP_CONTENT_SPECIFICATION_ID),
+                contentSpecificationIds.getValue().stream()
+                        .map(Property.class::cast)
+                        .map(Property::getValue)
+                        .toList());
+    }
+
+
+    /**
+     * The batch the CreateBatchDPP operation is invoked on: the batch SMT submodel with its typed metadata
+     * properties, the CreateBatchDPP operation (declaring the UserProvidedProperties argument it requires and the
+     * endpoints it returns), the CreateProductDPPs operation, the user-provided properties and the BatchDPP
+     * reference the created DPP endpoint is stored in.
+     */
+    private static Submodel batchDT(Instant batchStart, Instant batchEnd, double outputAmount, String outputUnit) {
+        return new DefaultSubmodel.Builder()
+                .id(AasFixture.randomIdShort())
+                .semanticId(Constants.SMT_BATCH_SEMANTIC_ID)
+                .submodelElements(new DefaultProperty.Builder()
+                        .idShort(Constants.BATCH_START_ID_SHORT)
+                        .valueType(DataTypeDefXsd.DATE_TIME)
+                        .value(AasTemplates.toIso(batchStart))
+                        .build())
+                .submodelElements(new DefaultProperty.Builder()
+                        .idShort(Constants.BATCH_END_ID_SHORT)
+                        .valueType(DataTypeDefXsd.DATE_TIME)
+                        .value(AasTemplates.toIso(batchEnd))
+                        .build())
+                .submodelElements(new DefaultProperty.Builder()
+                        .idShort(Constants.BATCH_OUTPUT_AMOUNT_ID_SHORT)
+                        .valueType(DataTypeDefXsd.DOUBLE)
+                        .value(Double.toString(outputAmount))
+                        .build())
+                .submodelElements(new DefaultProperty.Builder()
+                        .idShort(Constants.BATCH_OUTPUT_UNIT_ID_SHORT)
+                        .valueType(DataTypeDefXsd.STRING)
+                        .value(outputUnit)
+                        .build())
+                .submodelElements(new DefaultOperation.Builder()
+                        .idShort(Constants.BATCH_CREATE_BATCH_DPP_ID_SHORT)
+                        .semanticId(Constants.BATCH_CREATE_BATCH_DPP_SEMANTIC_ID)
+                        .inputVariables(operationVariable(userProvidedProperties()))
+                        .inoutputVariables(operationVariable(userProvidedProperties()))
+                        .outputVariables(operationVariable(new DefaultProperty.Builder()
+                                .idShort(Constants.BATCH_CREATE_BATCH_DPP_AAS_ENDPOINT_ID_SHORT)
+                                .semanticId(Constants.BATCH_CREATE_BATCH_DPP_AAS_ENDPOINT_SEMANTIC_ID)
+                                .valueType(DataTypeDefXsd.STRING)
+                                .build()))
+                        .outputVariables(operationVariable(new DefaultProperty.Builder()
+                                .idShort(Constants.BATCH_CREATE_BATCH_DPP_DPP_ENDPOINT_ID_SHORT)
+                                .semanticId(Constants.BATCH_CREATE_BATCH_DPP_DPP_ENDPOINT_SEMANTIC_ID)
+                                .valueType(DataTypeDefXsd.STRING)
+                                .build()))
+                        .build())
+                .submodelElements(new DefaultOperation.Builder()
+                        .idShort(Constants.BATCH_CREATE_PRODUCT_DPPS_ID_SHORT)
+                        .semanticId(Constants.BATCH_CREATE_PRODUCT_DPPS_SEMANTIC_ID)
+                        .build())
+                .submodelElements(new DefaultSubmodelElementList.Builder()
+                        .idShort(Constants.BATCH_USER_PROVIDED_PROPERTIES_ID_SHORT)
+                        .build())
+                .submodelElements(new DefaultReferenceElement.Builder()
+                        .idShort(Constants.BATCH_BATCH_DPP_ID_SHORT)
+                        .build())
+                .build();
+    }
+
+
+    private static OperationVariable operationVariable(SubmodelElement value) {
+        return new DefaultOperationVariable.Builder()
+                .value(value)
+                .build();
+    }
+
+
+    private static SubmodelElement userProvidedProperties() {
+        return new DefaultSubmodelElementList.Builder()
+                .idShort(Constants.CREATE_ARGUMENT_USER_PROVIDED_PROPERTIES_ID_SHORT)
+                .build();
     }
 
 
     private ProcessingEnvironment<BatchTemplateProcessingConfig> startProcessingEnvironment(Submodel processDT, Submodel batchDT)
             throws ConfigurationException, EndpointException {
+        return startProcessingEnvironment(processDT, batchDT, null);
+    }
+
+
+    private ProcessingEnvironment<BatchTemplateProcessingConfig> startProcessingEnvironment(Submodel processDT, Submodel batchDT, URI dppRepoUri)
+            throws ConfigurationException, EndpointException {
         return ProcessingEnvironment.start(
                 new BatchSubmodelTemplateProcessor(),
-                batchProcessorConfig(dcofHttp.uri("/")),
+                batchProcessorConfig(dppRepoUri),
                 List.of(processDT, batchDT),
                 batchDT);
     }
@@ -301,15 +447,22 @@ public class BatchSubmodelTemplateProcessorTest {
 
 
     /**
-     * The DPP template under test together with the identifiers of the DPP AAS and the DPP metadata submodel it
-     * contains.
+     * The DPP template under test together with the identifiers of the DPP AAS, the DPP metadata submodel and the
+     * content submodel it contains. The content submodel's id is set by an identifier expression, so its
+     * identifier is the one the expression evaluates to.
      */
     private record DPPTemplate(String aasId, String dppSubmodelId, String contentSubmodelId, byte[] content) {}
 
 
-    private BatchTemplateProcessingConfig batchProcessorConfig(URI dppRepoEndpoint) {
-        return BatchTemplateProcessingConfig.builder()
-                .dppRepositoryConfig(new NoAuthDPPRepositoryConfig(dppRepoEndpoint.toString()))
-                .build();
+    /**
+     * The processor configuration with the DCOF data collection endpoint and, if given, the DPP repository endpoint.
+     */
+    private BatchTemplateProcessingConfig batchProcessorConfig(URI dppRepositoryEndpoint) {
+        BatchTemplateProcessingConfig.Builder config = BatchTemplateProcessingConfig.builder()
+                .dataCollectionConfig(DCOFConfig.builder().restEndpoint(dcofHttp.baseUri().toString()).build());
+        if (Objects.nonNull(dppRepositoryEndpoint)) {
+            config.dppRepositoryConfig(new NoAuthDPPRepositoryConfig(dppRepositoryEndpoint.toString()));
+        }
+        return config.build();
     }
 }
