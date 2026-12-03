@@ -24,7 +24,7 @@
         <repository>
             <id>github</id>
             <name>GitHub Packages</name>
-            <url>https://maven.pkg.github.com/bi0space/batch-dt-creator</url>
+            <url>https://maven.pkg.github.com/bi0space/dpp-creator</url>
         </repository>
     </distributionManagement>
     <properties>
