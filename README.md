@@ -1,9 +1,9 @@
-# dpp-creator
+# Batch- And Product-Level Digital Product Passport Creator
 
-Library for the [FA³ST Service](https://github.com/FraunhoferIOSB/FAAAST-Service), part of [bi0SpaCE](https://bi0space.eu).
-It contains the `BatchSubmodelTemplateProcessor` which handles bi0SpaCE *Batch* Digital Twins and creates *Digital Product Passports* (DPPs) from them.
+Library for the [Digital Twin (DT) repository](https://github.com/FraunhoferIOSB/FAAAST-Service) which is part of the [bi0SpaCE](https://bi0space.com) system.
+It contains the `BatchSubmodelTemplateProcessor` which handles bi0SpaCE *Batch* DTs and creates *Digital Product Passports* (DPPs) from them.
 
-Given a Batch DT, the processor exposes its operations (`CreateBatchDPP`, `CreateProductDPPs`) and, on invocation, instantiates the DPP template stored in the process submodel, fills in process and batch metadata, stores the new DPP in a DPP repository if one is configured (in the service's persistence otherwise), links the new DPP to the batch submodel, and returns the DPP endpoint:
+Given a Batch DT, the processor exposes its operations (`CreateBatchDPP`, `CreateProductDPPs`) and, on invocation, instantiates the DPP template stored in the process submodel, fills in process and batch metadata specified using the [AAS Templating Language](https://github.com/bi0SpaCE/common-aas-templating-engine), stores the new DPP in a DPP repository, links the new DPP to the batch submodel, and returns a reference to the DPP endpoint:
 
 ```
 Batch DT (AAS)
@@ -20,6 +20,14 @@ DPP(s)  --->  endpoints of the new DPPs
 ```
 
 ## Usage
+
+> [!TIP]
+> It is recommended to use this library as part of the [DT repository](https://github.com/bi0spaCE/dt-repository). The following setup only mirrors a similar setup as in the DT repository.
+
+Requirements:
+- JDK 21 (tested with JDK 21.0.12)
+- Maven >= 3.9.9 (tested with maven 3.9.9)
+- A GitHub personal access token (PAT, explained below)
 
 The artifact is published to [GitHub Packages](https://github.com/bi0SpaCE/dpp-creator/pkgs/maven/dpp-creator) and depends on [common-fa3st-template-processing](https://github.com/bi0SpaCE/common-fa3st-template-processing), which is published to its own registry as well. Because Declare this in your `pom.xml`:
 
