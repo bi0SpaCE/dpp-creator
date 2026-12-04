@@ -14,6 +14,16 @@
  */
 package eu.bi0space.dpp.creator.config.repository;
 
+import com.fasterxml.jackson.annotation.JsonSubTypes;
+import com.fasterxml.jackson.annotation.JsonTypeInfo;
+
+
+@JsonTypeInfo(use = JsonTypeInfo.Id.DEDUCTION, defaultImpl = NoAuthDPPRepositoryConfig.class)
+@JsonSubTypes({
+        @JsonSubTypes.Type(value = NoAuthDPPRepositoryConfig.class),
+        @JsonSubTypes.Type(value = BasicAuthDPPRepositoryConfig.class),
+        @JsonSubTypes.Type(value = AuthHeaderDPPRepositoryConfig.class)
+})
 public interface DPPRepositoryConfig {
     String url();
 }
