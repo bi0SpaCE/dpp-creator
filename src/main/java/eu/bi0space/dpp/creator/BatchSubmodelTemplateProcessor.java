@@ -73,8 +73,6 @@ import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultOperationVariable;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultProperty;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSubmodelElementCollection;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSubmodelElementList;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 
 /**
@@ -82,7 +80,6 @@ import org.slf4j.LoggerFactory;
  */
 public class BatchSubmodelTemplateProcessor extends AbstractTemplatingSubmodelTemplateProcessor<BatchTemplateProcessingConfig> {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger(BatchSubmodelTemplateProcessor.class);
     private static final String REGEX_AAS_ENDPOINT = String.format("^%s-[0-9]+\\.[0-9]+$", Interface.AAS.getName());
 
     @Override
@@ -294,7 +291,7 @@ public class BatchSubmodelTemplateProcessor extends AbstractTemplatingSubmodelTe
         Map<Reference, String> userProvidedPropertyValues = userProvidedPropertiesFromAas(
                 getMandatoryElement(Constants.CREATE_ARGUMENT_USER_PROVIDED_PROPERTIES_ID_SHORT, input, DefaultSubmodelElementList.class));
         SubmodelElementList parameterUserProvidedProperty = getMandatoryElement(Constants.CREATE_ARGUMENT_USER_PROVIDED_PROPERTIES_ID_SHORT, inoutput, SubmodelElementList.class);
-        Environment template = null;
+        Environment template;
         try {
             Blob blobTemplate = SemanticIdPath.builder()
                     .semanticId(Constants.PROCESS_PRODUCT_DPP_TEMPLATE_SEMANTIC_ID)
