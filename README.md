@@ -29,7 +29,9 @@ Requirements:
 - Maven >= 3.9.9 (tested with maven 3.9.9)
 - A GitHub personal access token (PAT, explained below)
 
-The artifact is published to [GitHub Packages](https://github.com/bi0SpaCE/dpp-creator/pkgs/maven/dpp-creator) and depends on [common-fa3st-template-processing](https://github.com/bi0SpaCE/common-fa3st-template-processing), which is published to its own registry as well. Because Declare this in your `pom.xml`:
+The artifact is published to [GitHub Packages](https://github.com/bi0SpaCE/dpp-creator/pkgs/maven/dpp-creator) and depends on [common-fa3st-template-processing](https://github.com/bi0SpaCE/common-fa3st-template-processing), which is published to its own registry as well. 
+
+Declare this in your `pom.xml`:
 
 ```xml
 <repositories>
