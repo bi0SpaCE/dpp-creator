@@ -95,6 +95,7 @@ import org.junit.Test;
 public class BatchSubmodelTemplateProcessorTest {
 
     private static final String SENSOR_ID = UUID.randomUUID().toString();
+    private static final String PROPERTY_NAME = "my-test-property";
     private static final double SENSOR_MEASUREMENT = 42.0;
     private static final double BATCH_OUTPUT_AMOUNT = 42.0;
     private static final String BATCH_OUTPUT_UNIT = "kg";
@@ -139,7 +140,7 @@ public class BatchSubmodelTemplateProcessorTest {
         Instant batchStart = Instant.now().minus(5, ChronoUnit.HOURS);
         Instant batchEnd = Instant.now().minus(1, ChronoUnit.HOURS);
         Submodel batchDT = batchDT(batchStart, batchEnd, BATCH_OUTPUT_AMOUNT, BATCH_OUTPUT_UNIT);
-        List<TestUnit> tests = TemplatingUnits.templatingTestCases(SENSOR_ID, SENSOR_MEASUREMENT, batchDT);
+        List<TestUnit> tests = TemplatingUnits.templatingTestCases(SENSOR_ID, PROPERTY_NAME, SENSOR_MEASUREMENT, batchDT);
         stubSensorData(batchStart, batchEnd);
         DPPTemplate dppTemplate = buildDPPTemplate(tests);
         Submodel processDT = ProcessDT.processDT(BatchDT.serialize(batchDT), dppTemplate.content());
@@ -172,7 +173,7 @@ public class BatchSubmodelTemplateProcessorTest {
         Instant batchStart = Instant.now().minus(5, ChronoUnit.HOURS);
         Instant batchEnd = Instant.now().minus(1, ChronoUnit.HOURS);
         Submodel batchDT = batchDT(batchStart, batchEnd, BATCH_OUTPUT_AMOUNT, BATCH_OUTPUT_UNIT);
-        List<TestUnit> tests = TemplatingUnits.templatingTestCases(SENSOR_ID, SENSOR_MEASUREMENT, batchDT);
+        List<TestUnit> tests = TemplatingUnits.templatingTestCases(SENSOR_ID, PROPERTY_NAME, SENSOR_MEASUREMENT, batchDT);
         stubSensorData(batchStart, batchEnd);
         DPPTemplate dppTemplate = buildDPPTemplate(tests);
         Submodel processDT = ProcessDT.processDT(BatchDT.serialize(batchDT), dppTemplate.content());
@@ -206,7 +207,7 @@ public class BatchSubmodelTemplateProcessorTest {
         Instant batchEnd = Instant.now().minus(1, ChronoUnit.HOURS);
         Submodel batchDT = batchDT(batchStart, batchEnd, BATCH_OUTPUT_AMOUNT, BATCH_OUTPUT_UNIT);
         stubSensorData(batchStart, batchEnd);
-        List<TestUnit> tests = TemplatingUnits.templatingTestCases(SENSOR_ID, SENSOR_MEASUREMENT, batchDT);
+        List<TestUnit> tests = TemplatingUnits.templatingTestCases(SENSOR_ID, PROPERTY_NAME, SENSOR_MEASUREMENT, batchDT);
         DPPTemplate dppTemplate = buildDPPTemplate(tests);
         Submodel processDT = ProcessDT.processDT(BatchDT.serialize(batchDT), dppTemplate.content());
         AssetAdministrationShell holder = AasTemplates.holderFor(processDT, batchDT);
@@ -442,7 +443,7 @@ public class BatchSubmodelTemplateProcessorTest {
 
     private void stubSensorData(Instant start, Instant end) throws JsonProcessingException {
         List<TimeSeriesElement> measurements = List.of(new TimeSeriesElement(Instant.now(), SENSOR_MEASUREMENT));
-        dcofHttp.doReturnSensorData(SENSOR_ID, AasTemplates.toIso(start), AasTemplates.toIso(end), measurements);
+        dcofHttp.doReturnSensorData(SENSOR_ID, PROPERTY_NAME, AasTemplates.toIso(start), AasTemplates.toIso(end), measurements);
     }
 
 
