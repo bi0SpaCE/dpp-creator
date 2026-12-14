@@ -43,7 +43,6 @@ import eu.bi0space.dpp.creator.config.repository.BasicAuthDPPRepositoryConfig;
 import eu.bi0space.dpp.creator.config.repository.DPPRepositoryConfig;
 import eu.bi0space.dpp.creator.config.repository.NoAuthDPPRepositoryConfig;
 import eu.bi0space.template.processing.AbstractTemplatingSubmodelTemplateProcessor;
-import eu.bi0space.template.processing.Constants;
 import eu.bi0space.template.processing.exception.MissingUserInputException;
 import eu.bi0space.template.processing.exception.TemplateException;
 import eu.bi0space.template.processing.model.LambdaConnectionOperationInfo;
@@ -99,12 +98,6 @@ public class BatchSubmodelTemplateProcessor extends AbstractTemplatingSubmodelTe
                         .path(Constants.BATCH_CREATE_PRODUCT_DPPS_ID_SHORT)
                         .build(),
                 new LambdaConnectionOperationInfo(this::createProductDPPsOperation));
-    }
-
-
-    @Override
-    protected Map<IdShortPath, OperationInfo> getOptionalOperations() {
-        return Map.of();
     }
 
 
