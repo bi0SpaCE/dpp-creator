@@ -73,11 +73,4 @@ public class Constants extends eu.bi0space.template.processing.Constants {
     public static final String BATCH_CREATE_PRODUCT_DPPS_ID_SHORT = "CreateProductDPPs";
     public static final String BATCH_CREATE_PRODUCT_DPPS_ENDPOINTS_AAS_ENDPOINT_ID_SHORT = "AASEndpoint";
     public static final String BATCH_CREATE_PRODUCT_DPPS_ENDPOINTS_DPP_ENDPOINT_ID_SHORT = "DPPEndpoint";
-
-    // SMT DPP Metadata
-    public static final Reference DPP_METADATA_V1_SEMANTIC_ID = ReferenceBuilder.global("https://admin-shell.io/idta/cds/dppMetadata/1");
-    public static final Reference DPP_METADATA_V2_SEMANTIC_ID = ReferenceBuilder.global("https://admin-shell.io/idta/cds/dppMetadata/2");
-    public static final Reference DPP_METADATA_CONTENT_SPECIFICATION_ID_SEMANTIC_ID = ReferenceBuilder.global("https://admin-shell.io/idta/cds/contentSpecificationId/1");
-
-    public static final String DPP_METADATA_CONTENT_SPECIFICATION_ID_ID_SHORT = "contentSpecificationId";
 }

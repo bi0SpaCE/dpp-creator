@@ -56,6 +56,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Stream;
 import org.eclipse.digitaltwin.aas4j.v3.model.AssetAdministrationShell;
 import org.eclipse.digitaltwin.aas4j.v3.model.Blob;
 import org.eclipse.digitaltwin.aas4j.v3.model.DataTypeDefXsd;
@@ -159,7 +160,7 @@ public class BatchSubmodelTemplateProcessor extends AbstractTemplatingSubmodelTe
         }
         Submodel dppMetadata = dppMetadataSubmodels.getFirst();
         // TODO could check granularity to be Item or Batch - requires more input to this method
-        SubmodelElementList contentSpecificationId = null;
+        SubmodelElementList contentSpecificationId;
         try {
             contentSpecificationId = SemanticIdPath.builder()
                     .semanticId(Constants.DPP_METADATA_CONTENT_SPECIFICATION_ID_SEMANTIC_ID)
@@ -167,7 +168,7 @@ public class BatchSubmodelTemplateProcessor extends AbstractTemplatingSubmodelTe
                     .resolveUnique(dppMetadata, SubmodelElementList.class);
         }
         catch (IllegalArgumentException e) {
-            throw new TemplateException(String.format("DPP template must contain property one submodel of type DPP Metadata (found: %d)", dppMetadataSubmodels.size()));
+            throw new TemplateException(String.format("DPP template must contain exactly one %s list", Constants.DPP_METADATA_CONTENT_SPECIFICATION_ID_SEMANTIC_ID), e);
         }
         if (Objects.isNull(contentSpecificationId)) {
             throw new TemplateException(
@@ -196,15 +197,15 @@ public class BatchSubmodelTemplateProcessor extends AbstractTemplatingSubmodelTe
 
 
     private OperationVariable[] createBatchDPPOperation(Submodel batch, OperationVariable[] input, OperationVariable[] inoutput) {
-        if (Objects.isNull(input) || input.length == 0) {
-            throw new IllegalArgumentException("missing input arguments (expected: 3, found: 0)");
-        }
         Submodel process = getProcess(batch);
         Instant start = parseDateTime(getMandatoryProperty(Constants.BATCH_START_ID_SHORT, DataTypeDefXsd.DATE_TIME, batch.getSubmodelElements()).getValue());
         Instant end = parseDateTime(getMandatoryProperty(Constants.BATCH_END_ID_SHORT, DataTypeDefXsd.DATE_TIME, batch.getSubmodelElements()).getValue());
         Map<Reference, String> userProvidedPropertyValues = userProvidedPropertiesFromAas(
-                getMandatoryElement(Constants.CREATE_ARGUMENT_USER_PROVIDED_PROPERTIES_ID_SHORT, input, DefaultSubmodelElementList.class));
-        SubmodelElementList parameterUserProvidedProperty = getMandatoryElement(Constants.CREATE_ARGUMENT_USER_PROVIDED_PROPERTIES_ID_SHORT, inoutput, SubmodelElementList.class);
+                getOptionalElement(Constants.CREATE_ARGUMENT_USER_PROVIDED_PROPERTIES_ID_SHORT, Stream.of(input).map(OperationVariable::getValue).toList(),
+                        DefaultSubmodelElementList.class)
+                                .orElse(new DefaultSubmodelElementList()));
+        SubmodelElementList parameterUserProvidedProperty = getOptionalElement(Constants.CREATE_ARGUMENT_USER_PROVIDED_PROPERTIES_ID_SHORT,
+                Stream.of(inoutput).map(OperationVariable::getValue).toList(), SubmodelElementList.class).orElse(new DefaultSubmodelElementList());
         try {
             Blob blobTemplate = SemanticIdPath.builder()
                     .semanticId(Constants.PROCESS_BATCH_DPP_TEMPLATE_SEMANTIC_ID)
@@ -237,7 +238,11 @@ public class BatchSubmodelTemplateProcessor extends AbstractTemplatingSubmodelTe
             AssetAdministrationShell aas = template.getAssetAdministrationShells().getFirst();
             String aasEndpoint = getAasEndpoint(aas.getId());
             String dppEndpoint = getDppEndpoint(aas.getId(), aasEndpoint);
-            EnvironmentHelper.resolve(ReferenceBuilder.forSubmodel(batch.getId(), Constants.BATCH_BATCH_DPP_ID_SHORT), batch, ReferenceElement.class)
+            EnvironmentHelper.resolve(ReferenceBuilder.forSubmodel(batch.getId(), Constants.BATCH_BATCH_DPP_ID_SHORT, Constants.BATCH_BATCH_DPP_AAS_ENDPOINT_ID_SHORT), batch,
+                    ReferenceElement.class)
+                    .setValue(ReferenceBuilder.global(aasEndpoint));
+            EnvironmentHelper.resolve(ReferenceBuilder.forSubmodel(batch.getId(), Constants.BATCH_BATCH_DPP_ID_SHORT, Constants.BATCH_BATCH_DPP_DPP_ENDPOINT_ID_SHORT), batch,
+                    ReferenceElement.class)
                     .setValue(ReferenceBuilder.global(dppEndpoint));
             serviceContext.getPersistence().save(batch);
             return new OperationVariable[] {
@@ -282,8 +287,11 @@ public class BatchSubmodelTemplateProcessor extends AbstractTemplatingSubmodelTe
         }
         int amount = (int) outputAmount;
         Map<Reference, String> userProvidedPropertyValues = userProvidedPropertiesFromAas(
-                getMandatoryElement(Constants.CREATE_ARGUMENT_USER_PROVIDED_PROPERTIES_ID_SHORT, input, DefaultSubmodelElementList.class));
-        SubmodelElementList parameterUserProvidedProperty = getMandatoryElement(Constants.CREATE_ARGUMENT_USER_PROVIDED_PROPERTIES_ID_SHORT, inoutput, SubmodelElementList.class);
+                getOptionalElement(Constants.CREATE_ARGUMENT_USER_PROVIDED_PROPERTIES_ID_SHORT, Stream.of(input).map(OperationVariable::getValue).toList(),
+                        DefaultSubmodelElementList.class)
+                                .orElse(new DefaultSubmodelElementList()));
+        SubmodelElementList parameterUserProvidedProperty = getOptionalElement(Constants.CREATE_ARGUMENT_USER_PROVIDED_PROPERTIES_ID_SHORT,
+                Stream.of(inoutput).map(OperationVariable::getValue).toList(), SubmodelElementList.class).orElse(new DefaultSubmodelElementList());
         Environment template;
         try {
             Blob blobTemplate = SemanticIdPath.builder()
@@ -483,18 +491,21 @@ public class BatchSubmodelTemplateProcessor extends AbstractTemplatingSubmodelTe
 
 
     private String getAasEndpoint(String aasId) {
-        return serviceContext.getEndpoints().stream()
-                .filter(HttpEndpoint.class::isInstance)
-                .map(HttpEndpoint.class::cast)
-                .findFirst()
-                .orElseThrow(() -> new RuntimeException("No HTTP endpoint found"))
-                .getAasEndpointInformation(aasId)
-                .stream()
-                .filter(x -> x.get_interface().matches(REGEX_AAS_ENDPOINT))
-                .findFirst()
-                .orElseThrow(() -> new RuntimeException(String.format("No endpoint information for interface %s found", Interface.AAS.getName())))
-                .getProtocolInformation()
-                .getHref();
+        if (Objects.isNull(config.getDppRepositoryConfig())) {
+            return serviceContext.getEndpoints().stream()
+                    .filter(HttpEndpoint.class::isInstance)
+                    .map(HttpEndpoint.class::cast)
+                    .findFirst()
+                    .orElseThrow(() -> new RuntimeException("No HTTP endpoint found"))
+                    .getAasEndpointInformation(aasId)
+                    .stream()
+                    .filter(x -> x.get_interface().matches(REGEX_AAS_ENDPOINT))
+                    .findFirst()
+                    .orElseThrow(() -> new RuntimeException(String.format("No endpoint information for interface %s found", Interface.AAS.getName())))
+                    .getProtocolInformation()
+                    .getHref();
+        }
+        return config.getDppRepositoryConfig().url() + "/shells/" + EncodingHelper.base64UrlEncode(aasId);
     }
 
 

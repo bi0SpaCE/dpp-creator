@@ -72,6 +72,7 @@ import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultOperationVariable;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultProperty;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultReferenceElement;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSubmodel;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSubmodelElementCollection;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSubmodelElementList;
 import org.junit.Rule;
 import org.junit.Test;
@@ -404,8 +405,29 @@ public class BatchSubmodelTemplateProcessorTest {
                 .submodelElements(new DefaultSubmodelElementList.Builder()
                         .idShort(Constants.BATCH_USER_PROVIDED_PROPERTIES_ID_SHORT)
                         .build())
-                .submodelElements(new DefaultReferenceElement.Builder()
+                .submodelElements(new DefaultSubmodelElementCollection.Builder()
                         .idShort(Constants.BATCH_BATCH_DPP_ID_SHORT)
+                        .value(List.of(
+                                new DefaultReferenceElement.Builder()
+                                        .idShort(Constants.BATCH_BATCH_DPP_AAS_ENDPOINT_ID_SHORT)
+                                        .value(ReferenceBuilder.global("placeholder"))
+                                        .build(),
+                                new DefaultReferenceElement.Builder()
+                                        .idShort(Constants.BATCH_BATCH_DPP_DPP_ENDPOINT_ID_SHORT)
+                                        .value(ReferenceBuilder.global("placeholder"))
+                                        .build()))
+                        .build())
+                .submodelElements(new DefaultSubmodelElementList.Builder()
+                        .idShort(Constants.BATCH_PRODUCT_DPPS_ID_SHORT)
+                        .value(new DefaultSubmodelElementCollection.Builder()
+                                .value(List.of(
+                                        new DefaultReferenceElement.Builder()
+                                                .idShort(Constants.BATCH_BATCH_DPP_AAS_ENDPOINT_ID_SHORT)
+                                                .build(),
+                                        new DefaultReferenceElement.Builder()
+                                                .idShort(Constants.BATCH_BATCH_DPP_DPP_ENDPOINT_ID_SHORT)
+                                                .build()))
+                                .build())
                         .build())
                 .build();
     }
